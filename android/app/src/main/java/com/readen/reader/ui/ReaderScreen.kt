@@ -14,10 +14,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,10 +29,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +84,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -403,8 +409,10 @@ fun ReaderScreen(
         }
 
         if (showMenu) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
                 onDismissRequest = { showMenu = false },
+                sheetState = sheetState,
             ) {
                 ReaderMenuSheet(
                     book = book,
@@ -461,11 +469,16 @@ private fun ReaderMenuSheet(
     onExitBook: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         Text(
             text = book?.manifest?.title ?: "READEN",
             style = MaterialTheme.typography.titleMedium,
@@ -546,11 +559,24 @@ private fun ReaderMenuSheet(
                 text = "Tema (${activeCustomTheme?.theme?.id ?: "nenhum importado"})",
                 style = MaterialTheme.typography.labelLarge,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 FilterChip(
                     selected = prefs.themeMode != "custom" || activeCustomTheme == null,
                     onClick = { onUpdatePrefs(prefs.copy(themeMode = "book")) },
-                    label = { Text("Padrão do livro") },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    label = {
+                        Text(
+                            text = "Padrão do livro",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
                 )
                 FilterChip(
                     selected = prefs.themeMode == "custom" && activeCustomTheme != null,
@@ -561,10 +587,25 @@ private fun ReaderMenuSheet(
                             onImportThemeClick()
                         }
                     },
-                    label = { Text("Personalizado") },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    label = {
+                        Text(
+                            text = "Personalizado",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
                 )
-                OutlinedButton(onClick = onImportThemeClick) {
-                    Text(".readentheme")
+                OutlinedButton(
+                    onClick = onImportThemeClick,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = ".readentheme",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
@@ -645,54 +686,101 @@ private fun ReaderMenuSheet(
                 )
             }
         }
+        } // end scrollable settings Column
 
         HorizontalDivider()
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
         ) {
-            if (book != null) {
-                Button(
-                    onClick = onOpenToc,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Índice")
-                }
-            }
-            val hasAtlas = book?.manifest?.mapAtlas?.baseSvg?.isNotBlank() == true || activeMap != null
-            if (book != null && hasAtlas) {
-                Button(
-                    onClick = onOpenAtlas,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Atlas")
-                }
-            }
-            OutlinedButton(
-                onClick = onImportClick,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text("Import")
-            }
-        }
-
-        if (book != null) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onReplayTutorial) {
-                    Text("Replay tutorial")
+                if (book != null) {
+                    Button(
+                        onClick = onOpenToc,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = "Índice",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                TextButton(onClick = onExitBook) {
-                    Text("Exit Book", color = PinkActionFg)
+                val hasAtlas = book?.manifest?.mapAtlas?.baseSvg?.isNotBlank() == true || activeMap != null
+                if (book != null && hasAtlas) {
+                    Button(
+                        onClick = onOpenAtlas,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = "Atlas",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = onImportClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Import",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (book != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = onReplayTutorial,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = "Replay tutorial",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    TextButton(
+                        onClick = onExitBook,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = "Exit Book",
+                            color = PinkActionFg,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
