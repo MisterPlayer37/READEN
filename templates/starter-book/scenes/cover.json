@@ -1,0 +1,22 @@
+{
+  "id": "cover",
+  "title": "Livro Modelo READEN",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "Edição de Demonstração"
+    },
+    {
+      "type": "text",
+      "text": "Por Seu Nome"
+    }
+  ],
+  "next": "01_inicio",
+  "branches": [],
+  "page_style": "cover",
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": true
+}

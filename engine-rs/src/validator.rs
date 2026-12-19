@@ -2,8 +2,22 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Component, Path};
 
+use serde::Serialize;
+
 use crate::manifest::{Manifest, Theme};
 use crate::scene::{Block, Scene};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TocEntry {
+    pub id: String,
+    pub title: String,
+    pub order: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Toc {
+    pub entries: Vec<TocEntry>,
+}
 
 #[derive(Debug, Default)]
 pub struct ValidationReport {
@@ -121,6 +135,25 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
                     }
                 },
             }
+        }
+    }
+
+    if let Some(cover) = &manifest.cover {
+        if let Some(img) = &cover.image {
+            check_asset_exists(
+                book_dir,
+                img,
+                "manifest.cover.image",
+                &mut report.errors,
+            );
+        }
+        if let Some(st) = &cover.style
+            && !manifest.styles.contains_key(st)
+            && !manifest.tilemaps.contains_key(st)
+        {
+            report.errors.push(format!(
+                "manifest.cover.style: unknown style '{st}'"
+            ));
         }
     }
 
@@ -262,6 +295,13 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
 
     let mut granted_flags: HashSet<String> = HashSet::new();
     for scene in &ordered_scenes {
+        let is_cover = scene.is_cover == Some(true) || scene.id == "cover";
+        if is_cover && (!scene.branches.is_empty() || !scene.choices.is_empty()) {
+            report.errors.push(format!(
+                "cover scene '{}' cannot declare branches or choices",
+                scene.id
+            ));
+        }
         for flag in &scene.set_flags {
             granted_flags.insert(flag.clone());
         }
@@ -343,6 +383,80 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
     report.manifest = Some(manifest);
     report.scenes = ordered_scenes;
     report
+}
+
+pub fn build_toc(manifest: &Manifest, scenes: &[Scene]) -> Toc {
+    let by_id: HashMap<&str, &Scene> = scenes.iter().map(|s| (s.id.as_str(), s)).collect();
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut entries: Vec<TocEntry> = Vec::new();
+
+    let first_story_id: Option<String> = if let Some(entry) = by_id.get(manifest.entry_scene.as_str()) {
+        if entry.is_cover == Some(true) || entry.id == "cover" {
+            visited.insert(entry.id.clone());
+            entry.next.clone()
+        } else {
+            Some(entry.id.clone())
+        }
+    } else {
+        None
+    };
+
+    let mut current_order_nodes: Vec<String> = Vec::new();
+    let mut cursor = first_story_id;
+    while let Some(id) = cursor {
+        if !visited.insert(id.clone()) {
+            break;
+        }
+        if let Some(scene) = by_id.get(id.as_str()) {
+            entries.push(TocEntry {
+                id: scene.id.clone(),
+                title: scene.title.clone(),
+                order: 0,
+            });
+            current_order_nodes.push(scene.id.clone());
+            cursor = scene.next.clone();
+        } else {
+            break;
+        }
+    }
+
+    let mut order = 1usize;
+    while !current_order_nodes.is_empty() {
+        let mut next_order_nodes: Vec<String> = Vec::new();
+        for node_id in &current_order_nodes {
+            let Some(scene) = by_id.get(node_id.as_str()) else {
+                continue;
+            };
+            let branch_targets = scene
+                .branches
+                .iter()
+                .map(|b| b.target.as_str())
+                .chain(scene.choices.iter().map(|c| c.target.as_str()));
+            for target in branch_targets {
+                let mut b_cursor = Some(target.to_string());
+                while let Some(bid) = b_cursor {
+                    if !visited.insert(bid.clone()) {
+                        break;
+                    }
+                    if let Some(b_scene) = by_id.get(bid.as_str()) {
+                        entries.push(TocEntry {
+                            id: b_scene.id.clone(),
+                            title: b_scene.title.clone(),
+                            order,
+                        });
+                        next_order_nodes.push(b_scene.id.clone());
+                        b_cursor = b_scene.next.clone();
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+        current_order_nodes = next_order_nodes;
+        order += 1;
+    }
+
+    Toc { entries }
 }
 
 fn validate_style_ref(id: &str, scene_id: &str, manifest: &Manifest, errors: &mut Vec<String>) {

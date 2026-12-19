@@ -1,7 +1,9 @@
 # Guia de Escrita READEN
 
 ## 1. Fluxo Principal: Manuscrito Único (`.md`)
-Escreva o livro inteiro em um único arquivo Markdown (como [`templates/starter-book/manuscript.md`](../templates/starter-book/manuscript.md)) usando `## @scene <id>`. Se `@next:` for omitido, a cena liga automaticamente para a próxima cena do arquivo.
+Escreva o livro inteiro em um único arquivo Markdown (como [`templates/starter-book/manuscript.md`](../templates/starter-book/manuscript.md)).
+Opcionalmente, declare uma **capa** no topo (`@cover_title:`, `@cover_subtitle:`, `@cover_author:`, `@cover_image:`, `@cover_style:`), que será sempre a página 0 (sem ramificações) e apontará para a primeira cena.
+Use `## @scene <id>` para cada cena; se `@next:` for omitido, a cena liga automaticamente para a próxima cena do arquivo. O índice (`toc.json`) é gerado automaticamente por ordem de ramificação (`Linha Principal` = ordem 0, desvios = ordem 1..N).
 
 ```markdown
 ## @scene 01_inicio

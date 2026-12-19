@@ -15,5 +15,6 @@
     "visited_detour"
   ],
   "choices": [],
-  "is_ending": null
+  "is_ending": null,
+  "is_cover": null
 }

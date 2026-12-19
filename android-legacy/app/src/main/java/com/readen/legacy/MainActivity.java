@@ -557,10 +557,13 @@ public class MainActivity extends Activity {
         if ("serif".equals(effectiveFont)) tf = Typeface.SERIF;
         else if ("mono".equals(effectiveFont)) tf = Typeface.MONOSPACE;
 
+        boolean isCoverPage = scene.isCover || "cover".equals(scene.id);
         emptyContainer.setVisibility(View.GONE);
         txtSceneTitle.setVisibility(View.VISIBLE);
         txtSceneTitle.setText(scene.title);
         txtSceneTitle.setTypeface(tf, Typeface.BOLD);
+        txtSceneTitle.setTextSize(isCoverPage ? 28f : 22f);
+        txtSceneTitle.setGravity(isCoverPage ? Gravity.CENTER_HORIZONTAL : Gravity.START);
         txtSceneTitle.setTextColor(scene.pageStyle != null ? accentColor : textColor);
 
         containerBlocks.removeAllViews();
@@ -633,16 +636,19 @@ public class MainActivity extends Activity {
             ReadenModels.NodeStyle nodeStyle,
             ReadenModels.BookTheme theme) {
         List<ReadenModels.Branch> branches = new ArrayList<ReadenModels.Branch>();
-        if (!scene.branches.isEmpty()) {
-            branches.addAll(scene.branches);
-        } else {
-            for (ReadenModels.Choice c : scene.choices) {
-                ReadenModels.Branch b = new ReadenModels.Branch();
-                b.label = c.label;
-                b.target = c.target;
-                b.requireFlags = c.requireFlags;
-                b.timeGate = c.timeGate;
-                branches.add(b);
+        boolean isCoverPage = scene.isCover || "cover".equals(scene.id);
+        if (!isCoverPage) {
+            if (!scene.branches.isEmpty()) {
+                branches.addAll(scene.branches);
+            } else {
+                for (ReadenModels.Choice c : scene.choices) {
+                    ReadenModels.Branch b = new ReadenModels.Branch();
+                    b.label = c.label;
+                    b.target = c.target;
+                    b.requireFlags = c.requireFlags;
+                    b.timeGate = c.timeGate;
+                    branches.add(b);
+                }
             }
         }
 
@@ -1050,6 +1056,19 @@ public class MainActivity extends Activity {
                 })
                 .create();
 
+        if (currentBook != null) {
+            Button btnToc = new Button(this);
+            btnToc.setText("Índice / TOC");
+            btnToc.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    showTocDialog();
+                }
+            });
+            panel.addView(btnToc);
+        }
+
         if (currentBook != null && (currentBook.manifest.mapAtlas != null || activeMap != null)) {
             Button btnAtlas = new Button(this);
             btnAtlas.setText("Abrir Atlas");
@@ -1105,6 +1124,54 @@ public class MainActivity extends Activity {
         }
 
         dialog.show();
+    }
+
+    private void showTocDialog() {
+        if (currentBook == null) return;
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16), dp(12), dp(16), dp(12));
+        sv.addView(list);
+
+        final AlertDialog tocDialog = new AlertDialog.Builder(this)
+                .setTitle(currentBook.manifest.title + " — Índice")
+                .setView(sv)
+                .setPositiveButton("Fechar", null)
+                .create();
+
+        if (currentBook.toc.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Nenhuma entrada no índice.");
+            list.addView(empty);
+        } else {
+            int lastOrder = -1;
+            for (final ReadenModels.TocEntry entry : currentBook.toc) {
+                if (entry.order != lastOrder) {
+                    lastOrder = entry.order;
+                    TextView header = new TextView(this);
+                    header.setText(entry.order == 0
+                            ? "Linha Principal"
+                            : "Ramificações — Ordem " + entry.order);
+                    header.setTypeface(Typeface.DEFAULT_BOLD);
+                    header.setTextColor(0xFF1565C0);
+                    header.setPadding(0, dp(10), 0, dp(4));
+                    list.addView(header);
+                }
+                Button item = new Button(this);
+                item.setText(entry.title);
+                item.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                item.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        tocDialog.dismiss();
+                        enterScene(entry.id, currentState, true);
+                    }
+                });
+                list.addView(item);
+            }
+        }
+        tocDialog.show();
     }
 
     private void startOnboarding() {

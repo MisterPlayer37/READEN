@@ -19,6 +19,7 @@ import com.readen.reader.model.ThemeTilemap
 import com.readen.reader.model.TileRect
 import com.readen.reader.model.TimeGate
 import com.readen.reader.model.TimeGateMode
+import com.readen.reader.model.TocEntry
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -29,6 +30,7 @@ data class LoadedBook(
     val manifest: Manifest,
     val scenesById: Map<String, Scene>,
     val rootDir: File,
+    val toc: List<TocEntry> = emptyList(),
 )
 
 object ReadenPackageReader {
@@ -120,7 +122,69 @@ object ReadenPackageReader {
             "Missing entry_scene: ${manifest.entryScene}"
         }
 
-        return LoadedBook(manifest = manifest, scenesById = scenesById, rootDir = rootDir)
+        val toc = loadOrBuildToc(rootDir, manifest, scenesById)
+        return LoadedBook(manifest = manifest, scenesById = scenesById, rootDir = rootDir, toc = toc)
+    }
+
+    private fun loadOrBuildToc(
+        rootDir: File,
+        manifest: Manifest,
+        scenesById: Map<String, Scene>,
+    ): List<TocEntry> {
+        val tocFile = File(rootDir, "toc.json")
+        if (tocFile.isFile) {
+            val parsed = runCatching {
+                val arr = JSONObject(tocFile.readText()).getJSONArray("entries")
+                List(arr.length()) { i ->
+                    val o = arr.getJSONObject(i)
+                    TocEntry(
+                        id = o.getString("id"),
+                        title = o.getString("title"),
+                        order = o.getInt("order"),
+                    )
+                }
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+
+        val visited = HashSet<String>()
+        val entries = mutableListOf<TocEntry>()
+        val entry = scenesById[manifest.entryScene]
+        var cursor = if (entry != null && (entry.isCover || entry.id == "cover")) {
+            visited.add(entry.id)
+            entry.next
+        } else {
+            manifest.entryScene
+        }
+
+        var currentOrder = mutableListOf<String>()
+        while (cursor != null && visited.add(cursor)) {
+            val s = scenesById[cursor] ?: break
+            entries.add(TocEntry(id = s.id, title = s.title, order = 0))
+            currentOrder.add(s.id)
+            cursor = s.next
+        }
+
+        var order = 1
+        while (currentOrder.isNotEmpty()) {
+            val nextOrder = mutableListOf<String>()
+            for (nid in currentOrder) {
+                val s = scenesById[nid] ?: continue
+                val targets = s.branches.map { it.target } + s.choices.map { it.target }
+                for (t in targets) {
+                    var bc: String? = t
+                    while (bc != null && visited.add(bc)) {
+                        val bs = scenesById[bc] ?: break
+                        entries.add(TocEntry(id = bs.id, title = bs.title, order = order))
+                        nextOrder.add(bs.id)
+                        bc = bs.next
+                    }
+                }
+            }
+            currentOrder = nextOrder
+            order++
+        }
+        return entries
     }
 
     private fun parseManifest(json: JSONObject): Manifest {
@@ -341,6 +405,7 @@ object ReadenPackageReader {
             setFlags = json.optJSONArray("set_flags").toStringList(),
             choices = choices,
             isEnding = json.optBoolean("is_ending", false),
+            isCover = json.optBoolean("is_cover", false),
         )
     }
 

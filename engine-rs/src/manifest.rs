@@ -24,6 +24,21 @@ pub struct Manifest {
     pub tilemaps: BTreeMap<String, NodeStyle>,
     #[serde(default)]
     pub compat_lenient: bool,
+    #[serde(default)]
+    pub cover: Option<CoverSpec>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CoverSpec {
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub style: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

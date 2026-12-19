@@ -236,6 +236,11 @@ class MainActivity : ComponentActivity() {
                         val s = state ?: return@ReaderScreen
                         state = enterScene(b, branch.target, s, pushHistory = true)
                     },
+                    onJumpToScene = { targetId ->
+                        val b = book ?: return@ReaderScreen
+                        val s = state ?: return@ReaderScreen
+                        state = enterScene(b, targetId, s, pushHistory = true)
+                    },
                     onRestart = {
                         val b = book ?: return@ReaderScreen
                         stateStore.clear(b.manifest.id)

@@ -10,7 +10,9 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::manifest::Manifest;
 use crate::scene::Block;
-use crate::validator::{ValidationReport, extract_inline_asset_paths, validate_book};
+use crate::validator::{
+    ValidationReport, build_toc, extract_inline_asset_paths, validate_book,
+};
 
 #[derive(Debug, Serialize)]
 pub struct InspectSummary {
@@ -92,6 +94,11 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
             entries.insert(tm.clone());
         }
     }
+    if let Some(cover) = &manifest.cover
+        && let Some(img) = &cover.image
+    {
+        entries.insert(img.clone());
+    }
     for scene in &report.scenes {
         for block in &scene.blocks {
             match block {
@@ -113,6 +120,13 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
     for entry in entries {
         write_zip_entry(&mut zip, book_dir, &entry, options)?;
     }
+
+    let toc = build_toc(manifest, &report.scenes);
+    let toc_json = serde_json::to_string_pretty(&toc)?;
+    zip.start_file("toc.json", options)
+        .context("failed to add toc.json to zip")?;
+    zip.write_all(toc_json.as_bytes())
+        .context("failed to write toc.json to zip")?;
 
     zip.finish().context("failed to finalize .readen archive")?;
     Ok(report)

@@ -636,4 +636,95 @@ Texto.
         assert!(lenient_ok.is_ok(), "expected lenient ok: {:?}", lenient_ok.errors);
         assert!(lenient_ok.warnings.iter().any(|w| w.contains("missing.png")));
     }
+
+    #[test]
+    fn cover_forbids_branches_and_toc_computes_n_order_with_cycle_guard() {
+        let tmp = TempDir::new("cover_toc");
+        let book_dir = tmp.path().join("book");
+        fs::create_dir_all(book_dir.join("assets/images")).unwrap();
+        fs::write(book_dir.join("assets/images/cover.png"), b"PNG_DUMMY").unwrap();
+        fs::write(
+            book_dir.join("manifest.json"),
+            r#"{
+  "format_version": "0.3",
+  "id": "toc-test",
+  "title": "TOC Test",
+  "author": "Author",
+  "entry_scene": "c1",
+  "scenes": []
+}"#,
+        )
+        .unwrap();
+
+        let md_ok = r#"
+@cover_title: Livro Teste
+@cover_subtitle: Subtítulo
+@cover_author: Autor
+@cover_image: assets/images/cover.png
+
+## @scene c1
+@title: Cap 1
+@branch_top: Ramo 1 -> b1
+
+Texto 1.
+
+## @scene c2
+@title: Cap 2
+@ending: true
+
+Fim principal.
+
+## @scene b1
+@title: Ramo Ordem 1
+@next: c2
+@branch_bottom: Ramo 2 -> b2
+
+Texto ramo 1.
+
+## @scene b2
+@title: Ramo Ordem 2
+@next: b1
+
+Ciclo de volta para b1.
+"#;
+        let md_path = tmp.path().join("manuscript.md");
+        fs::write(&md_path, md_ok).unwrap();
+        let out_readen = tmp.path().join("out/toc.readen");
+
+        let report = build_from_markdown(&md_path, &book_dir, &out_readen)
+            .expect("cover + n-order toc should succeed");
+        let manifest = report.manifest.as_ref().unwrap();
+        assert_eq!(manifest.entry_scene, "cover");
+
+        let toc = crate::validator::build_toc(manifest, &report.scenes);
+        let order_of = |id: &str| toc.entries.iter().find(|e| e.id == id).map(|e| e.order);
+        assert_eq!(order_of("cover"), None);
+        assert_eq!(order_of("c1"), Some(0));
+        assert_eq!(order_of("c2"), Some(0));
+        assert_eq!(order_of("b1"), Some(1));
+        assert_eq!(order_of("b2"), Some(2));
+        assert_eq!(toc.entries.len(), 4);
+
+        // Verify toc.json was emitted in .readen ZIP
+        let file = std::fs::File::open(&out_readen).unwrap();
+        let mut zip = zip::ZipArchive::new(file).unwrap();
+        assert!(zip.by_name("toc.json").is_ok());
+
+        // Verify cover with branch is rejected
+        let md_bad_cover = r#"
+## @scene cover
+@title: Capa Inválida
+@branch_top: Proibido -> c1
+
+Texto.
+
+## @scene c1
+@ending: true
+
+Fim.
+"#;
+        fs::write(&md_path, md_bad_cover).unwrap();
+        let err = build_from_markdown(&md_path, &book_dir, &out_readen).unwrap_err();
+        assert!(err.to_string().contains("cover scene"));
+    }
 }

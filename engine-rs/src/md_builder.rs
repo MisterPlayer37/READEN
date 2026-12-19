@@ -3,10 +3,10 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-use crate::manifest::Manifest;
+use crate::manifest::{CoverSpec, Manifest};
 use crate::packer::pack_book;
 use crate::scene::{Block, Branch, BranchSlot, Scene};
-use crate::validator::ValidationReport;
+use crate::validator::{ValidationReport, build_toc};
 
 struct RawScene {
     id: String,
@@ -18,6 +18,11 @@ struct RawScene {
     set_flags: Vec<String>,
     is_ending: bool,
     paragraphs: Vec<String>,
+}
+
+pub struct ParsedManuscript {
+    pub cover: Option<CoverSpec>,
+    pub scenes: Vec<Scene>,
 }
 
 fn parse_branch_spec(raw: &str, slot: BranchSlot) -> Result<Branch> {
@@ -43,10 +48,16 @@ fn parse_branch_spec(raw: &str, slot: BranchSlot) -> Result<Branch> {
     })
 }
 
-pub fn parse_manuscript(md: &str) -> Result<Vec<Scene>> {
+pub fn parse_manuscript_full(md: &str) -> Result<ParsedManuscript> {
     let mut raw_scenes: Vec<RawScene> = Vec::new();
     let mut current: Option<RawScene> = None;
     let mut para_buf: Vec<String> = Vec::new();
+
+    let mut cover_title: Option<String> = None;
+    let mut cover_subtitle: Option<String> = None;
+    let mut cover_author: Option<String> = None;
+    let mut cover_image: Option<String> = None;
+    let mut cover_style: Option<String> = None;
 
     let flush_para = |scene: &mut RawScene, buf: &mut Vec<String>| {
         if !buf.is_empty() {
@@ -77,6 +88,21 @@ pub fn parse_manuscript(md: &str) -> Result<Vec<Scene>> {
                 is_ending: false,
                 paragraphs: Vec::new(),
             });
+            continue;
+        }
+
+        if current.is_none() {
+            if let Some(val) = trimmed.strip_prefix("@cover_title:") {
+                cover_title = Some(val.trim().to_string());
+            } else if let Some(val) = trimmed.strip_prefix("@cover_subtitle:") {
+                cover_subtitle = Some(val.trim().to_string());
+            } else if let Some(val) = trimmed.strip_prefix("@cover_author:") {
+                cover_author = Some(val.trim().to_string());
+            } else if let Some(val) = trimmed.strip_prefix("@cover_image:") {
+                cover_image = Some(val.trim().to_string());
+            } else if let Some(val) = trimmed.strip_prefix("@cover_style:") {
+                cover_style = Some(val.trim().to_string());
+            }
             continue;
         }
 
@@ -134,7 +160,64 @@ pub fn parse_manuscript(md: &str) -> Result<Vec<Scene>> {
         bail!("manuscript contains no '## @scene <id>' sections");
     }
 
-    let mut scenes = Vec::with_capacity(raw_scenes.len());
+    let mut scenes = Vec::with_capacity(raw_scenes.len() + 1);
+
+    let has_cover = cover_title.is_some()
+        || cover_subtitle.is_some()
+        || cover_author.is_some()
+        || cover_image.is_some()
+        || cover_style.is_some();
+
+    let cover_spec = if has_cover {
+        let title = cover_title.unwrap_or_else(|| "READEN".to_string());
+        let mut cover_blocks = Vec::new();
+        let mut prefix = String::new();
+        if let Some(st) = &cover_style {
+            prefix.push_str(&format!("\\style{{{st}}} "));
+        }
+        if let Some(img) = &cover_image {
+            prefix.push_str(&format!("\\img{{{img}}} "));
+        }
+        if let Some(sub) = &cover_subtitle {
+            prefix.push_str(sub);
+        }
+        if !prefix.trim().is_empty() {
+            cover_blocks.push(Block::Text {
+                text: prefix.trim().to_string(),
+            });
+        }
+        if let Some(auth) = &cover_author {
+            cover_blocks.push(Block::Text {
+                text: format!("Por {auth}"),
+            });
+        }
+
+        let first_story_id = raw_scenes[0].id.clone();
+        scenes.push(Scene {
+            id: "cover".to_string(),
+            title: title.clone(),
+            blocks: cover_blocks,
+            next: Some(first_story_id),
+            branches: Vec::new(),
+            page_style: Some("cover".to_string()),
+            map_update: None,
+            set_flags: Vec::new(),
+            choices: Vec::new(),
+            is_ending: None,
+            is_cover: Some(true),
+        });
+
+        Some(CoverSpec {
+            title,
+            subtitle: cover_subtitle,
+            author: cover_author,
+            image: cover_image,
+            style: cover_style,
+        })
+    } else {
+        None
+    };
+
     for i in 0..raw_scenes.len() {
         let r = &raw_scenes[i];
         let next = if r.next.is_some() {
@@ -151,6 +234,8 @@ pub fn parse_manuscript(md: &str) -> Result<Vec<Scene>> {
             .map(|p| Block::Text { text: p.clone() })
             .collect();
 
+        let is_cover = if r.id == "cover" { Some(true) } else { None };
+
         scenes.push(Scene {
             id: r.id.clone(),
             title: r.title.clone().unwrap_or_else(|| r.id.clone()),
@@ -162,10 +247,14 @@ pub fn parse_manuscript(md: &str) -> Result<Vec<Scene>> {
             set_flags: r.set_flags.clone(),
             choices: Vec::new(),
             is_ending: if r.is_ending { Some(true) } else { None },
+            is_cover,
         });
     }
 
-    Ok(scenes)
+    Ok(ParsedManuscript {
+        cover: cover_spec,
+        scenes,
+    })
 }
 
 pub fn build_from_markdown(
@@ -175,7 +264,7 @@ pub fn build_from_markdown(
 ) -> Result<ValidationReport> {
     let md = fs::read_to_string(manuscript_path)
         .with_context(|| format!("failed to read '{}'", manuscript_path.display()))?;
-    let scenes = parse_manuscript(&md)?;
+    let parsed = parse_manuscript_full(&md)?;
 
     let manifest_path = book_dir.join("manifest.json");
     let manifest_raw = fs::read_to_string(&manifest_path)
@@ -187,8 +276,8 @@ pub fn build_from_markdown(
     fs::create_dir_all(&scenes_dir)
         .with_context(|| format!("failed to create '{}'", scenes_dir.display()))?;
 
-    let mut scene_paths = Vec::with_capacity(scenes.len());
-    for scene in &scenes {
+    let mut scene_paths = Vec::with_capacity(parsed.scenes.len());
+    for scene in &parsed.scenes {
         let rel = format!("scenes/{}.json", scene.id);
         let full = book_dir.join(&rel);
         let json = serde_json::to_string_pretty(scene)?;
@@ -198,12 +287,20 @@ pub fn build_from_markdown(
     }
 
     manifest.scenes = scene_paths;
-    if !scenes.iter().any(|s| s.id == manifest.entry_scene) {
-        manifest.entry_scene = scenes[0].id.clone();
+    manifest.cover = parsed.cover;
+    if parsed.scenes.iter().any(|s| s.id == "cover" || s.is_cover == Some(true)) {
+        manifest.entry_scene = "cover".to_string();
+    } else if !parsed.scenes.iter().any(|s| s.id == manifest.entry_scene) {
+        manifest.entry_scene = parsed.scenes[0].id.clone();
     }
+
     let manifest_json = serde_json::to_string_pretty(&manifest)?;
     fs::write(&manifest_path, format!("{manifest_json}\n"))
         .with_context(|| format!("failed to write '{}'", manifest_path.display()))?;
+
+    let toc = build_toc(&manifest, &parsed.scenes);
+    let toc_json = serde_json::to_string_pretty(&toc)?;
+    fs::write(book_dir.join("toc.json"), format!("{toc_json}\n"))?;
 
     pack_book(book_dir, out_file)
 }

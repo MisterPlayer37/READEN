@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "01_inicio",
+      "title": "Cena 1 — Início",
+      "order": 0
+    },
+    {
+      "id": "03_continuacao",
+      "title": "Cena 3 — Continuação",
+      "order": 0
+    },
+    {
+      "id": "02_desvio",
+      "title": "Cena 2 — Desvio",
+      "order": 1
+    }
+  ]
+}

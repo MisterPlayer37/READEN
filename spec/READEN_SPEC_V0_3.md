@@ -49,7 +49,15 @@ Example:
 
 ---
 
-## 4. Validation Invariants (v0.3)
+## 4. Cover Declaration & N-Order TOC
+- **Cover (`is_cover: true` / `manifest.cover`)**:
+  - Always page 0 (`entry_scene: "cover"` in `build-md`), linking linearly via `next` to the first story node.
+  - **Strictly forbids branches**: `branches` and `choices` MUST be empty on the cover scene (validation fails otherwise).
+- **Auto-generated TOC (`toc.json`)**:
+  - `order = 0` (`Linha Principal`): linear `next` chain starting from the first story node.
+  - `order = k` (`k >= 1`, `Ramificações — Ordem k`): unvisited nodes reached via `branches`/`choices` from `order = k - 1` nodes (plus their linear `next` chains), guarded against cycles.
+
+## 5. Validation Invariants (v0.3)
 All v0.2 invariants apply, plus:
 1. `format_version` must be `"0.1"`, `"0.2"`, or `"0.3"`.
 2. Every `tilemap` path in `manifest.styles` / `manifest.tilemaps` must be a safe relative path and exist on disk; every region rect must have `w > 0` and `h > 0`.

@@ -67,6 +67,13 @@ data class Scene(
     val setFlags: List<String> = emptyList(),
     val choices: List<Choice> = emptyList(),
     val isEnding: Boolean = false,
+    val isCover: Boolean = false,
+)
+
+data class TocEntry(
+    val id: String,
+    val title: String,
+    val order: Int,
 )
 
 sealed interface Block {

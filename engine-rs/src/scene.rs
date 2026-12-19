@@ -19,6 +19,8 @@ pub struct Scene {
     pub choices: Vec<Choice>,
     #[serde(default)]
     pub is_ending: Option<bool>,
+    #[serde(default)]
+    pub is_cover: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

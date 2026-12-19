@@ -13,10 +13,12 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -26,14 +28,17 @@ public final class ReadenPackageReader {
         public final ReadenModels.Manifest manifest;
         public final Map<String, ReadenModels.Scene> scenesById;
         public final File rootDir;
+        public final List<ReadenModels.TocEntry> toc;
 
         public LoadedBook(
                 ReadenModels.Manifest manifest,
                 Map<String, ReadenModels.Scene> scenesById,
-                File rootDir) {
+                File rootDir,
+                List<ReadenModels.TocEntry> toc) {
             this.manifest = manifest;
             this.scenesById = scenesById;
             this.rootDir = rootDir;
+            this.toc = toc;
         }
     }
 
@@ -158,7 +163,75 @@ public final class ReadenPackageReader {
             throw new IOException("Missing entry_scene: " + manifest.entryScene);
         }
 
-        return new LoadedBook(manifest, scenesById, rootDir);
+        List<ReadenModels.TocEntry> toc = loadOrBuildToc(rootDir, manifest, scenesById);
+        return new LoadedBook(manifest, scenesById, rootDir, toc);
+    }
+
+    private static List<ReadenModels.TocEntry> loadOrBuildToc(
+            File rootDir,
+            ReadenModels.Manifest manifest,
+            Map<String, ReadenModels.Scene> scenesById) {
+        File tocFile = new File(rootDir, "toc.json");
+        if (tocFile.isFile()) {
+            try {
+                JSONArray arr = new JSONObject(readFileText(tocFile)).getJSONArray("entries");
+                List<ReadenModels.TocEntry> out = new ArrayList<ReadenModels.TocEntry>();
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    out.add(new ReadenModels.TocEntry(
+                            o.getString("id"),
+                            o.getString("title"),
+                            o.getInt("order")));
+                }
+                return out;
+            } catch (Exception ignored) {
+            }
+        }
+
+        Set<String> visited = new HashSet<String>();
+        List<ReadenModels.TocEntry> entries = new ArrayList<ReadenModels.TocEntry>();
+        ReadenModels.Scene entry = scenesById.get(manifest.entryScene);
+        String cursor;
+        if (entry != null && (entry.isCover || "cover".equals(entry.id))) {
+            visited.add(entry.id);
+            cursor = entry.next;
+        } else {
+            cursor = manifest.entryScene;
+        }
+
+        List<String> currentOrder = new ArrayList<String>();
+        while (cursor != null && visited.add(cursor)) {
+            ReadenModels.Scene s = scenesById.get(cursor);
+            if (s == null) break;
+            entries.add(new ReadenModels.TocEntry(s.id, s.title, 0));
+            currentOrder.add(s.id);
+            cursor = s.next;
+        }
+
+        int order = 1;
+        while (!currentOrder.isEmpty()) {
+            List<String> nextOrder = new ArrayList<String>();
+            for (String nid : currentOrder) {
+                ReadenModels.Scene s = scenesById.get(nid);
+                if (s == null) continue;
+                List<String> targets = new ArrayList<String>();
+                for (ReadenModels.Branch b : s.branches) targets.add(b.target);
+                for (ReadenModels.Choice c : s.choices) targets.add(c.target);
+                for (String t : targets) {
+                    String bc = t;
+                    while (bc != null && visited.add(bc)) {
+                        ReadenModels.Scene bs = scenesById.get(bc);
+                        if (bs == null) break;
+                        entries.add(new ReadenModels.TocEntry(bs.id, bs.title, order));
+                        nextOrder.add(bs.id);
+                        bc = bs.next;
+                    }
+                }
+            }
+            currentOrder = nextOrder;
+            order++;
+        }
+        return entries;
     }
 
     public static String readFileText(File file) throws IOException {
@@ -303,6 +376,7 @@ public final class ReadenPackageReader {
         s.pageStyle = optStringOrNull(json, "page_style");
         s.setFlags = toStringList(json.optJSONArray("set_flags"));
         s.isEnding = json.optBoolean("is_ending", false);
+        s.isCover = json.optBoolean("is_cover", false);
 
         JSONArray blocksArr = json.getJSONArray("blocks");
         for (int i = 0; i < blocksArr.length(); i++) {

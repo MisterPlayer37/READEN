@@ -3,8 +3,9 @@
   "id": "starter-book",
   "title": "Livro Modelo READEN",
   "author": "Seu Nome",
-  "entry_scene": "01_inicio",
+  "entry_scene": "cover",
   "scenes": [
+    "scenes/cover.json",
     "scenes/01_inicio.json",
     "scenes/02_desvio.json",
     "scenes/03_continuacao.json"
@@ -78,5 +79,12 @@
     }
   },
   "tilemaps": {},
-  "compat_lenient": true
+  "compat_lenient": true,
+  "cover": {
+    "title": "Livro Modelo READEN",
+    "subtitle": "Edição de Demonstração",
+    "author": "Seu Nome",
+    "image": null,
+    "style": null
+  }
 }

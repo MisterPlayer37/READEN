@@ -77,6 +77,19 @@ public final class ReadenModels {
         public List<String> setFlags = new ArrayList<String>();
         public List<Choice> choices = new ArrayList<Choice>();
         public boolean isEnding;
+        public boolean isCover;
+    }
+
+    public static class TocEntry {
+        public String id;
+        public String title;
+        public int order;
+
+        public TocEntry(String id, String title, int order) {
+            this.id = id;
+            this.title = title;
+            this.order = order;
+        }
     }
 
     public static class Block {

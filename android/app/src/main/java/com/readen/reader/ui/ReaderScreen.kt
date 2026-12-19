@@ -94,6 +94,7 @@ import com.readen.reader.model.MapUpdate
 import com.readen.reader.model.NodeStyle
 import com.readen.reader.model.Scene
 import com.readen.reader.model.TileRect
+import com.readen.reader.model.TocEntry
 import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
 import kotlinx.coroutines.delay
@@ -214,10 +215,12 @@ fun ReaderScreen(
     onBack: () -> Unit,
     onNext: (String) -> Unit,
     onSelectBranch: (Branch) -> Unit,
+    onJumpToScene: (String) -> Unit,
     onRestart: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showAtlas by remember { mutableStateOf(false) }
+    var showToc by remember { mutableStateOf(false) }
     var spoilerImage by remember { mutableStateOf<ImageCue?>(null) }
     var showOnboarding by remember { mutableStateOf(false) }
     var audioHighlightRect by remember { mutableStateOf<Rect?>(null) }
@@ -303,6 +306,19 @@ fun ReaderScreen(
                 )
             }
 
+            if (showToc && book != null) {
+                TocOverlay(
+                    bookTitle = book.manifest.title,
+                    toc = book.toc,
+                    currentSceneId = state?.currentSceneId,
+                    onSelectScene = { id ->
+                        showToc = false
+                        onJumpToScene(id)
+                    },
+                    onClose = { showToc = false },
+                )
+            }
+
             val activeSpoiler = spoilerImage
             if (activeSpoiler != null && book != null) {
                 SpoilerImageOverlay(
@@ -340,6 +356,10 @@ fun ReaderScreen(
                         showMenu = false
                         showAtlas = true
                     },
+                    onOpenToc = {
+                        showMenu = false
+                        showToc = true
+                    },
                     onImportClick = {
                         showMenu = false
                         onImportClick()
@@ -367,6 +387,7 @@ private fun ReaderMenuSheet(
     onUpdatePrefs: (ReaderPrefs) -> Unit,
     onToggleFreeMode: (Boolean) -> Unit,
     onOpenAtlas: () -> Unit,
+    onOpenToc: () -> Unit,
     onImportClick: () -> Unit,
     onReplayTutorial: () -> Unit,
     onExitBook: () -> Unit,
@@ -487,19 +508,27 @@ private fun ReaderMenuSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (book != null) {
+                Button(
+                    onClick = onOpenToc,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Índice")
+                }
+            }
             if (book != null && (book.manifest.mapAtlas != null || activeMap != null)) {
                 Button(
                     onClick = onOpenAtlas,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Open Atlas")
+                    Text("Atlas")
                 }
             }
             OutlinedButton(
                 onClick = onImportClick,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Import .readen")
+                Text("Import")
             }
         }
 
@@ -540,8 +569,11 @@ private fun NodeReaderBody(
     onSelectBranch: (Branch) -> Unit,
     onRestart: () -> Unit,
 ) {
+    val isCoverPage = scene.isCover || scene.id == "cover"
     val branches = remember(scene) {
-        if (scene.branches.isNotEmpty()) {
+        if (isCoverPage) {
+            emptyList()
+        } else if (scene.branches.isNotEmpty()) {
             scene.branches
         } else {
             scene.choices.map {
@@ -670,10 +702,16 @@ private fun NodeReaderBody(
 
             Text(
                 text = scene.title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = if (isCoverPage) {
+                    MaterialTheme.typography.headlineLarge
+                } else {
+                    MaterialTheme.typography.headlineSmall
+                },
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Bold,
+                textAlign = if (isCoverPage) TextAlign.Center else TextAlign.Start,
                 color = if (!scene.pageStyle.isNullOrBlank()) palette.accent else palette.text,
+                modifier = if (isCoverPage) Modifier.fillMaxWidth() else Modifier,
             )
 
             val usePageHighlight = !scene.pageStyle.isNullOrBlank()
@@ -1387,3 +1425,102 @@ private fun wrapAtlasHtml(svgMarkup: String): String = """
     <body><div class="wrap">$svgMarkup</div></body>
     </html>
 """.trimIndent()
+
+@Composable
+private fun TocOverlay(
+    bookTitle: String,
+    toc: List<TocEntry>,
+    currentSceneId: String?,
+    onSelectScene: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val grouped = remember(toc) { toc.groupBy { it.order }.toSortedMap() }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.displayCutout)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$bookTitle — Índice",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = PinkActionBg,
+                    modifier = Modifier.clickable(onClick = onClose),
+                ) {
+                    Text(
+                        text = "Close",
+                        color = PinkActionFg,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
+
+            HorizontalDivider()
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (grouped.isEmpty()) {
+                    Text(
+                        text = "Nenhuma entrada no índice.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    for ((order, items) in grouped) {
+                        val header = if (order == 0) {
+                            "Linha Principal"
+                        } else {
+                            "Ramificações — Ordem $order"
+                        }
+                        Text(
+                            text = header,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        for (entry in items) {
+                            val isCurrent = entry.id == currentSceneId
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isCurrent) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectScene(entry.id) },
+                            ) {
+                                Text(
+                                    text = entry.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

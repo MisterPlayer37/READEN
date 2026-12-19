@@ -1,3 +1,7 @@
+@cover_title: Livro Modelo READEN
+@cover_subtitle: Edição de Demonstração
+@cover_author: Seu Nome
+
 ## @scene 01_inicio
 @title: Cena 1 — Início
 @next: 03_continuacao
