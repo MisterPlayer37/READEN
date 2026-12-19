@@ -1,9 +1,12 @@
 package com.readen.reader.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +14,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -45,10 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,6 +104,34 @@ private fun resolveFontFamily(key: String): FontFamily = when (key) {
     else -> FontFamily.SansSerif
 }
 
+private data class SlicedThemeTiles(
+    val background: ImageBitmap? = null,
+    val button: ImageBitmap? = null,
+    val frame: ImageBitmap? = null,
+)
+
+private fun loadSlicedTiles(bookRoot: File?, theme: BookTheme?): SlicedThemeTiles {
+    val tm = theme?.tilemap ?: return SlicedThemeTiles()
+    if (bookRoot == null) return SlicedThemeTiles()
+    val file = ReadenPackageReader.resolveAssetFile(bookRoot, tm.src)
+    if (!file.isFile) return SlicedThemeTiles()
+    val sheet = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        ?: return SlicedThemeTiles()
+
+    fun slice(name: String): ImageBitmap? {
+        val r = tm.regions[name] ?: return null
+        if (r.w <= 0 || r.h <= 0) return null
+        if (r.x < 0 || r.y < 0 || r.x + r.w > sheet.width || r.y + r.h > sheet.height) return null
+        return runCatching { Bitmap.createBitmap(sheet, r.x, r.y, r.w, r.h).asImageBitmap() }.getOrNull()
+    }
+
+    return SlicedThemeTiles(
+        background = slice("background"),
+        button = slice("button"),
+        frame = slice("frame"),
+    )
+}
+
 private val BlueZoneBg = Color(0xFFE3F2FD)
 private val BlueZoneBorder = Color(0xFF1565C0)
 private val PinkActionBg = Color(0xFFFCE4EC)
@@ -120,6 +158,9 @@ fun ReaderScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showAtlas by remember { mutableStateOf(false) }
     val palette = remember(book?.manifest?.theme) { resolvePalette(book?.manifest?.theme) }
+    val tiles = remember(book?.rootDir, book?.manifest?.theme) {
+        loadSlicedTiles(book?.rootDir, book?.manifest?.theme)
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -127,6 +168,15 @@ fun ReaderScreen(
         contentColor = palette.text,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            if (tiles.background != null) {
+                Image(
+                    bitmap = tiles.background,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.35f,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             if (book == null || state == null) {
                 EmptyBookView(
                     textColor = palette.text,
@@ -148,6 +198,7 @@ fun ReaderScreen(
                         state = state,
                         prefs = prefs,
                         palette = palette,
+                        tiles = tiles,
                         errorMessage = errorMessage,
                         audioController = audioController,
                         onOpenMenu = { showMenu = true },
@@ -332,6 +383,7 @@ private fun NodeReaderBody(
     state: ReaderState,
     prefs: ReaderPrefs,
     palette: ResolvedPalette,
+    tiles: SlicedThemeTiles,
     errorMessage: String?,
     audioController: AudioPlayerController,
     onOpenMenu: () -> Unit,
@@ -402,7 +454,15 @@ private fun NodeReaderBody(
         }
     }
 
-    val fontFamily = remember(prefs.fontFamily) { resolveFontFamily(prefs.fontFamily) }
+    val cutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
+    val fontFamily = remember(prefs.fontFamily, book.manifest.theme?.fontFamily) {
+        val effective = if (prefs.fontFamily == "sans" && book.manifest.theme?.fontFamily != null) {
+            book.manifest.theme.fontFamily
+        } else {
+            prefs.fontFamily
+        }
+        resolveFontFamily(effective)
+    }
     val textAlign = if (prefs.justifyText) TextAlign.Justify else TextAlign.Start
 
     Box(
@@ -433,8 +493,8 @@ private fun NodeReaderBody(
                 .padding(
                     start = 42.dp,
                     end = 42.dp,
-                    top = if (topBranch != null) 68.dp else 28.dp,
-                    bottom = if (bottomBranch != null) 68.dp else 28.dp,
+                    top = cutoutTop + if (topBranch != null) 72.dp else 28.dp,
+                    bottom = if (bottomBranch != null) 72.dp else 28.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -470,11 +530,22 @@ private fun NodeReaderBody(
                         color = palette.accent.copy(alpha = 0.08f),
                         border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.4f)),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            inner()
+                        Box {
+                            if (tiles.frame != null) {
+                                Image(
+                                    bitmap = tiles.frame,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    alpha = 0.25f,
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                inner()
+                            }
                         }
                     }
                 } else {
@@ -548,17 +619,19 @@ private fun NodeReaderBody(
             }
         }
 
-        // Top edge blue branch zone
+        // Top edge blue branch zone (respecting display cutout)
         if (topBranch != null) {
             BranchZoneBar(
                 branch = topBranch,
                 flags = state.flags,
                 freeMode = state.freeMode,
+                buttonTile = tiles.button,
                 onClick = { onSelectBranch(topBranch) },
                 isTopEdge = true,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.displayCutout),
             )
         }
 
@@ -568,6 +641,7 @@ private fun NodeReaderBody(
                 branch = bottomBranch,
                 flags = state.flags,
                 freeMode = state.freeMode,
+                buttonTile = tiles.button,
                 onClick = { onSelectBranch(bottomBranch) },
                 isTopEdge = false,
                 modifier = Modifier
@@ -619,6 +693,7 @@ private fun BranchZoneBar(
     branch: Branch,
     flags: Set<String>,
     freeMode: Boolean,
+    buttonTile: ImageBitmap? = null,
     onClick: () -> Unit,
     isTopEdge: Boolean,
     modifier: Modifier = Modifier,
@@ -654,22 +729,33 @@ private fun BranchZoneBar(
             if (!locked) Modifier.clickable(onClick = onClick) else Modifier
         ),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = branch.label,
-                color = if (locked) BlueZoneBorder.copy(alpha = 0.55f) else BlueZoneBorder,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-            )
-            if (locked && lockReason.isNotEmpty()) {
-                Text(
-                    text = lockReason,
-                    color = BlueZoneBorder.copy(alpha = 0.65f),
-                    style = MaterialTheme.typography.bodySmall,
+        Box(contentAlignment = Alignment.Center) {
+            if (buttonTile != null && !locked) {
+                Image(
+                    bitmap = buttonTile,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.45f,
+                    modifier = Modifier.matchParentSize(),
                 )
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = branch.label,
+                    color = if (locked) BlueZoneBorder.copy(alpha = 0.55f) else BlueZoneBorder,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (locked && lockReason.isNotEmpty()) {
+                    Text(
+                        text = lockReason,
+                        color = BlueZoneBorder.copy(alpha = 0.65f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }
@@ -822,6 +908,7 @@ private fun LivingAtlasOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.displayCutout)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,

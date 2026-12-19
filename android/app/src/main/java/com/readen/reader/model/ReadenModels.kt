@@ -10,6 +10,7 @@ data class Manifest(
     val assets: Assets? = null,
     val mapAtlas: MapAtlas? = null,
     val theme: BookTheme? = null,
+    val themeFile: String? = null,
 )
 
 data class Assets(
@@ -32,6 +33,20 @@ data class BookTheme(
     val id: String,
     val palette: Map<String, String> = emptyMap(),
     val fallbackStyle: String? = null,
+    val fontFamily: String? = null,
+    val tilemap: ThemeTilemap? = null,
+)
+
+data class ThemeTilemap(
+    val src: String,
+    val regions: Map<String, TileRect> = emptyMap(),
+)
+
+data class TileRect(
+    val x: Int,
+    val y: Int,
+    val w: Int,
+    val h: Int,
 )
 
 data class Scene(

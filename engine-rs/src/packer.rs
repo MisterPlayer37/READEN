@@ -81,6 +81,12 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
             }
         }
     }
+    if let Some(theme_file) = &manifest.theme_file {
+        entries.insert(theme_file.clone());
+    }
+    if let Some(tilemap_src) = &report.theme_tilemap_src {
+        entries.insert(tilemap_src.clone());
+    }
     for scene in &report.scenes {
         for block in &scene.blocks {
             if let Block::Audio { src, .. } = block {

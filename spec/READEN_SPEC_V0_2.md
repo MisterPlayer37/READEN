@@ -55,7 +55,8 @@ Extends v0.1 with `format_version: "0.2"`, `map_atlas`, and `theme`:
 - `base_svg` (`string`, required): Relative path to the base zoomable/pannable SVG map.
 - `entities` (`object`, required): Map of `<entity_id>` -> `{ x: number, y: number, states: { <state_id>: <svg_path> } }`.
 
-### Themes (`theme`, optional)
+### Themes (`theme` / `theme_file`, optional)
+- `theme_file` (`string`, optional): Relative path to an external `theme.json` (see [THEME_SPEC.md](THEME_SPEC.md) for two-file `theme.json` + `tilemap` format).
 - `id` (`string`, required): Theme identifier.
 - `palette` (`object`, required): Key-value color tokens.
 - `fallback_style` (`string`, optional): Fallback style when a scene's `page_style` is not overridden by the theme.

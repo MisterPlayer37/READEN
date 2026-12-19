@@ -1,0 +1,17 @@
+{
+  "id": "fountain",
+  "title": "Fonte Dourada",
+  "page_style": "highlight_gold",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "A água dourada desperta na bacia de mármore, iluminando todo o jardim."
+    },
+    {
+      "type": "map_update",
+      "entity_id": "fountain",
+      "asset_state": "lit"
+    }
+  ],
+  "is_ending": true
+}

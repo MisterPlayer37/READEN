@@ -1,0 +1,36 @@
+{
+  "format_version": "0.2",
+  "id": "theme-test-story",
+  "title": "Jardim da Fonte",
+  "author": "READEN",
+  "entry_scene": "entrance",
+  "scenes": [
+    "scenes/entrance.json",
+    "scenes/cellar.json",
+    "scenes/fountain.json"
+  ],
+  "assets": {
+    "audio": [
+      "assets/audio/chime.wav"
+    ],
+    "maps": [
+      "assets/maps/courtyard_base.svg",
+      "assets/maps/fountain_dry.svg",
+      "assets/maps/fountain_lit.svg"
+    ]
+  },
+  "theme_file": "theme.json",
+  "map_atlas": {
+    "base_svg": "assets/maps/courtyard_base.svg",
+    "entities": {
+      "fountain": {
+        "x": 120,
+        "y": 100,
+        "states": {
+          "dry": "assets/maps/fountain_dry.svg",
+          "lit": "assets/maps/fountain_lit.svg"
+        }
+      }
+    }
+  }
+}

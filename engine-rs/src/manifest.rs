@@ -16,6 +16,8 @@ pub struct Manifest {
     pub map_atlas: Option<MapAtlas>,
     #[serde(default)]
     pub theme: Option<Theme>,
+    #[serde(default)]
+    pub theme_file: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -48,4 +50,23 @@ pub struct Theme {
     pub palette: BTreeMap<String, String>,
     #[serde(default)]
     pub fallback_style: Option<String>,
+    #[serde(default)]
+    pub font_family: Option<String>,
+    #[serde(default)]
+    pub tilemap: Option<TilemapSpec>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TilemapSpec {
+    pub src: String,
+    #[serde(default)]
+    pub regions: BTreeMap<String, TileRect>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TileRect {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
 }

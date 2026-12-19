@@ -1,0 +1,20 @@
+{
+  "id": "parchment-tiles",
+  "palette": {
+    "background": "#F4EFE6",
+    "text": "#231F1B",
+    "accent": "#7A3E26",
+    "surface": "#EAE2D3",
+    "border": "#8C7A65"
+  },
+  "font_family": "serif",
+  "fallback_style": "default",
+  "tilemap": {
+    "src": "assets/theme/tilemap.png",
+    "regions": {
+      "background": { "x": 0, "y": 0, "w": 64, "h": 64 },
+      "button": { "x": 64, "y": 0, "w": 64, "h": 32 },
+      "frame": { "x": 64, "y": 32, "w": 64, "h": 32 }
+    }
+  }
+}

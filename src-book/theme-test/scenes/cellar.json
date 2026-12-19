@@ -1,0 +1,12 @@
+{
+  "id": "cellar",
+  "title": "Porão das Lanternas",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "Você recolhe uma centelha de âmbar guardada em vidro fosco."
+    }
+  ],
+  "set_flags": ["has_spark"],
+  "next": "fountain"
+}

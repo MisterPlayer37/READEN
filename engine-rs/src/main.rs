@@ -290,4 +290,62 @@ mod tests {
         assert!(!bad_s.is_ok());
         assert!(bad_s.errors.iter().any(|e| e.contains("missing_state")));
     }
+
+    #[test]
+    fn two_file_theme_validates_and_catches_missing_tilemap() {
+        let tmp = TempDir::new("two_file_theme");
+        let book_dir = tmp.path().join("book");
+        write_v02_book(&book_dir, "tower_alquimist", "tower_alquimist_destroyed");
+
+        let manifest_with_theme = r#"{
+  "format_version": "0.2",
+  "id": "theme-unit-test",
+  "title": "Theme Unit",
+  "author": "Tester",
+  "entry_scene": "a",
+  "scenes": ["scenes/a.json", "scenes/b.json"],
+  "theme_file": "theme.json",
+  "map_atlas": {
+    "base_svg": "assets/maps/atlas.svg",
+    "entities": {
+      "tower_alquimist": {
+        "x": 100,
+        "y": 50,
+        "states": {
+          "intact": "assets/maps/intact.svg",
+          "tower_alquimist_destroyed": "assets/maps/destroyed.svg"
+        }
+      }
+    }
+  }
+}"#;
+        fs::write(book_dir.join("manifest.json"), manifest_with_theme).unwrap();
+
+        let theme_json = r##"{
+  "id": "parchment",
+  "palette": { "background": "#F4EFE6", "text": "#231F1B", "accent": "#7A3E26" },
+  "font_family": "serif",
+  "fallback_style": "default",
+  "tilemap": {
+    "src": "assets/theme/tilemap.png",
+    "regions": {
+      "background": { "x": 0, "y": 0, "w": 64, "h": 64 }
+    }
+  }
+}"##;
+        fs::write(book_dir.join("theme.json"), theme_json).unwrap();
+
+        let missing_report = validate_book(&book_dir);
+        assert!(!missing_report.is_ok());
+        assert!(
+            missing_report.errors.iter().any(|e| e.contains("tilemap.png")),
+            "expected missing tilemap error, got: {:?}",
+            missing_report.errors
+        );
+
+        fs::create_dir_all(book_dir.join("assets/theme")).unwrap();
+        fs::write(book_dir.join("assets/theme/tilemap.png"), b"PNG_DUMMY").unwrap();
+        let ok_report = validate_book(&book_dir);
+        assert!(ok_report.is_ok(), "expected ok: {:?}", ok_report.errors);
+    }
 }

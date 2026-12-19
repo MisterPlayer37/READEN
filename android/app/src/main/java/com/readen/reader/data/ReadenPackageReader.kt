@@ -14,6 +14,8 @@ import com.readen.reader.model.Manifest
 import com.readen.reader.model.MapAtlas
 import com.readen.reader.model.MapUpdate
 import com.readen.reader.model.Scene
+import com.readen.reader.model.ThemeTilemap
+import com.readen.reader.model.TileRect
 import com.readen.reader.model.TimeGate
 import com.readen.reader.model.TimeGateMode
 import org.json.JSONArray
@@ -78,9 +80,14 @@ object ReadenPackageReader {
 
         val manifestFile = File(rootDir, "manifest.json")
         require(manifestFile.isFile) { "Missing manifest.json in .readen package" }
-        val manifest = parseManifest(JSONObject(manifestFile.readText()))
+        var manifest = parseManifest(JSONObject(manifestFile.readText()))
         require(manifest.formatVersion == "0.1" || manifest.formatVersion == "0.2") {
             "Unsupported format_version: ${manifest.formatVersion}"
+        }
+        if (manifest.themeFile != null) {
+            val themeFile = resolveAssetFile(rootDir, manifest.themeFile!!)
+            require(themeFile.isFile) { "Missing theme_file: ${manifest.themeFile}" }
+            manifest = manifest.copy(theme = parseTheme(JSONObject(themeFile.readText())))
         }
 
         val scenesById = LinkedHashMap<String, Scene>()
@@ -134,20 +141,7 @@ object ReadenPackageReader {
         }
 
         val themeObj = json.optJSONObject("theme")
-        val theme = themeObj?.let { t ->
-            val paletteObj = t.optJSONObject("palette")
-            val palette = LinkedHashMap<String, String>()
-            if (paletteObj != null) {
-                for (pKey in paletteObj.keys()) {
-                    palette[pKey] = paletteObj.getString(pKey)
-                }
-            }
-            BookTheme(
-                id = t.getString("id"),
-                palette = palette,
-                fallbackStyle = t.optStringOrNull("fallback_style"),
-            )
-        }
+        val theme = themeObj?.let { parseTheme(it) }
 
         return Manifest(
             formatVersion = json.getString("format_version"),
@@ -159,6 +153,44 @@ object ReadenPackageReader {
             assets = assets,
             mapAtlas = mapAtlas,
             theme = theme,
+            themeFile = json.optStringOrNull("theme_file"),
+        )
+    }
+
+    private fun parseTheme(t: JSONObject): BookTheme {
+        val paletteObj = t.optJSONObject("palette")
+        val palette = LinkedHashMap<String, String>()
+        if (paletteObj != null) {
+            for (pKey in paletteObj.keys()) {
+                palette[pKey] = paletteObj.getString(pKey)
+            }
+        }
+        val tilemapObj = t.optJSONObject("tilemap")
+        val tilemap = tilemapObj?.let { tm ->
+            val regionsObj = tm.optJSONObject("regions")
+            val regions = LinkedHashMap<String, TileRect>()
+            if (regionsObj != null) {
+                for (rKey in regionsObj.keys()) {
+                    val rObj = regionsObj.getJSONObject(rKey)
+                    regions[rKey] = TileRect(
+                        x = rObj.getInt("x"),
+                        y = rObj.getInt("y"),
+                        w = rObj.getInt("w"),
+                        h = rObj.getInt("h"),
+                    )
+                }
+            }
+            ThemeTilemap(
+                src = tm.getString("src"),
+                regions = regions,
+            )
+        }
+        return BookTheme(
+            id = t.getString("id"),
+            palette = palette,
+            fallbackStyle = t.optStringOrNull("fallback_style"),
+            fontFamily = t.optStringOrNull("font_family"),
+            tilemap = tilemap,
         )
     }
 

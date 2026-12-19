@@ -1,0 +1,24 @@
+{
+  "id": "entrance",
+  "title": "Arco de Entrada",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "O jardim de pedra silencia sob a neblina da manhã. Um sino de bronze ecoa perto da fonte seca."
+    },
+    {
+      "type": "audio",
+      "src": "assets/audio/chime.wav",
+      "transcript": "Toque leve de sino metálico reverberando no pátio.",
+      "mode": "sfx"
+    }
+  ],
+  "next": "fountain",
+  "branches": [
+    {
+      "label": "Descer ao porão das lanternas",
+      "target": "cellar",
+      "slot": "top"
+    }
+  ]
+}

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Component, Path};
 
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, Theme};
 use crate::scene::{Block, Scene};
 
 #[derive(Debug, Default)]
@@ -11,6 +11,7 @@ pub struct ValidationReport {
     pub warnings: Vec<String>,
     pub manifest: Option<Manifest>,
     pub scenes: Vec<Scene>,
+    pub theme_tilemap_src: Option<String>,
 }
 
 impl ValidationReport {
@@ -79,6 +80,44 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
         }
         for map in &assets.maps {
             check_asset_exists(book_dir, map, "manifest.assets.maps", &mut report.errors);
+        }
+    }
+
+    if let Some(theme_rel) = &manifest.theme_file {
+        if !is_safe_relative_path(theme_rel) {
+            report.errors.push(format!(
+                "manifest.theme_file: invalid relative path '{theme_rel}'"
+            ));
+        } else {
+            let theme_path = book_dir.join(theme_rel);
+            match fs::read_to_string(&theme_path) {
+                Err(e) => report
+                    .errors
+                    .push(format!("manifest.theme_file '{theme_rel}': failed to read ({e})")),
+                Ok(raw) => match serde_json::from_str::<Theme>(&raw) {
+                    Err(e) => report
+                        .errors
+                        .push(format!("{theme_rel}: invalid theme JSON ({e})")),
+                    Ok(theme) => {
+                        if let Some(tm) = &theme.tilemap {
+                            check_asset_exists(
+                                book_dir,
+                                &tm.src,
+                                &format!("{theme_rel} tilemap.src"),
+                                &mut report.errors,
+                            );
+                            for (name, rect) in &tm.regions {
+                                if rect.w == 0 || rect.h == 0 {
+                                    report.errors.push(format!(
+                                        "{theme_rel}: tilemap region '{name}' must have w > 0 and h > 0"
+                                    ));
+                                }
+                            }
+                            report.theme_tilemap_src = Some(tm.src.clone());
+                        }
+                    }
+                },
+            }
         }
     }
 
