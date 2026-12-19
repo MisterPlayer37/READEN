@@ -1,0 +1,12 @@
+{
+  "id": "tech_cyan",
+  "palette": {
+    "background": "#0E1722",
+    "text": "#E6F4FA",
+    "accent": "#38BDF8",
+    "audio_bar": "#172536",
+    "border": "#0284C7"
+  },
+  "font_family": "sans",
+  "fallback_style": "night"
+}

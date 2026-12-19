@@ -4,10 +4,10 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{high_contrast} Após o salto no tempo e o sacrifício final contra Thanos, o multiverso e a magia caótica passam a ameaçar a estabilidade da realidade."
+      "text": "\\style{tech_cyan} Após o salto no tempo e o sacrifício final contra Thanos, o multiverso e a magia caótica passam a ameaçar a estabilidade da realidade."
     }
   ],
-  "next": "doomsday",
+  "next": "deadpool_wolverine",
   "branches": [
     {
       "label": "Pós-Estalo: WandaVision",

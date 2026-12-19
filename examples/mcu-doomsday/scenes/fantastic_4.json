@@ -1,0 +1,18 @@
+{
+  "id": "fantastic_4",
+  "title": "Quarteto Fantástico: Primeiros Passos (2025)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{retro_60s} \\img{assets/img/card_fantastic_4.png}{Terra Retro-60s} Em uma Nova York retrofuturista dos anos 60, a Primeira Família enfrenta Galactus antes de sua incursão rumo a Doomsday."
+    }
+  ],
+  "next": "doomsday",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

@@ -4,7 +4,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{paper} A pressão governamental sobre a tecnologia Stark cresce enquanto Ivan Vanko ataca e a S.H.I.E.L.D. monitora novos heróis nas ruas."
+      "text": "\\style{tech_cyan} A pressão governamental sobre a tecnologia Stark cresce enquanto Ivan Vanko ataca e a S.H.I.E.L.D. monitora novos heróis nas ruas."
     }
   ],
   "next": "avengers",

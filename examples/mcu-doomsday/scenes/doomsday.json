@@ -4,7 +4,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{night} \\spoilerimg{assets/images/doomsday_timeline.png}{Ver Linha do Tempo} Todas as frentes — tecnologia, magia, vigilantes urbanos e o multiverso — convergem diante da ascensão do Doutor Destino."
+      "text": "\\style{mystic_emerald} \\img{assets/img/card_doomsday.png}{Ascensão de Destino} \\spoilerimg{assets/img/spoiler_post_credit_1.png}{Cena Pós-Créditos: Alerta Multiversal} Todas as frentes — tecnologia, magia, vigilantes urbanos e o multiverso — convergem diante da ascensão do Doutor Destino."
     }
   ],
   "next": null,

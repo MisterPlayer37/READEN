@@ -1,0 +1,12 @@
+{
+  "id": "mystic_emerald",
+  "palette": {
+    "background": "#0F1D18",
+    "text": "#E5F2EC",
+    "accent": "#4ADE80",
+    "audio_bar": "#192E26",
+    "border": "#16A34A"
+  },
+  "font_family": "serif",
+  "fallback_style": "night"
+}

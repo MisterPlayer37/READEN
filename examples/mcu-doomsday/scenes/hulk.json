@@ -4,7 +4,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{high_contrast} Bruce Banner foge dos militares enquanto busca uma cura para a radiação gama, culminando no confronto contra o Abominável."
+      "text": "\\style{mystic_emerald} \\img{assets/img/card_hulk.png}{Radiação Gama} Bruce Banner foge dos militares enquanto busca uma cura para a radiação gama, culminando no confronto contra o Abominável."
     }
   ],
   "next": "iron_man_2",

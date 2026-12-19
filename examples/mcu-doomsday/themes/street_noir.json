@@ -1,0 +1,12 @@
+{
+  "id": "street_noir",
+  "palette": {
+    "background": "#16161A",
+    "text": "#EAEAEA",
+    "accent": "#D63846",
+    "audio_bar": "#24242B",
+    "border": "#6B2737"
+  },
+  "font_family": "serif",
+  "fallback_style": "night"
+}

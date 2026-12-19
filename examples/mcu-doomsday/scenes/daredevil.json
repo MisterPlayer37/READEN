@@ -4,7 +4,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{night} Matt Murdock atua em Hell's Kitchen enfrentando o Rei do Crime entre os escombros da Batalha de Nova York."
+      "text": "\\style{street_noir} \\img{assets/img/card_daredevil.png}{Hell's Kitchen} Matt Murdock atua em Hell's Kitchen enfrentando o Rei do Crime entre os escombros da Batalha de Nova York."
     }
   ],
   "next": "jessica_jones",

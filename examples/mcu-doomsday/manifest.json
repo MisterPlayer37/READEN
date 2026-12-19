@@ -11,6 +11,7 @@
     "scenes/iron_man_2.json",
     "scenes/avengers.json",
     "scenes/endgame.json",
+    "scenes/deadpool_wolverine.json",
     "scenes/doomsday.json",
     "scenes/daredevil.json",
     "scenes/jessica_jones.json",
@@ -19,20 +20,66 @@
     "scenes/wandavision.json",
     "scenes/agatha.json",
     "scenes/visionquest.json",
-    "scenes/loki.json"
+    "scenes/loki.json",
+    "scenes/fantastic_4.json"
   ],
   "assets": null,
   "map_atlas": null,
   "theme": null,
   "theme_file": null,
-  "styles": {},
+  "styles": {
+    "mystic_emerald": {
+      "tilemap": null,
+      "font_file": null,
+      "palette": {
+        "accent": "#4ADE80",
+        "audio_bar": "#192E26",
+        "background": "#0F1D18",
+        "text": "#E5F2EC"
+      },
+      "regions": {}
+    },
+    "retro_60s": {
+      "tilemap": null,
+      "font_file": null,
+      "palette": {
+        "accent": "#2563EB",
+        "audio_bar": "#E0E8F5",
+        "background": "#F2EFE7",
+        "text": "#18293D"
+      },
+      "regions": {}
+    },
+    "street_noir": {
+      "tilemap": null,
+      "font_file": null,
+      "palette": {
+        "accent": "#D63846",
+        "audio_bar": "#24242B",
+        "background": "#16161A",
+        "text": "#EAEAEA"
+      },
+      "regions": {}
+    },
+    "tech_cyan": {
+      "tilemap": null,
+      "font_file": null,
+      "palette": {
+        "accent": "#38BDF8",
+        "audio_bar": "#172536",
+        "background": "#0E1722",
+        "text": "#E6F4FA"
+      },
+      "regions": {}
+    }
+  },
   "tilemaps": {},
   "compat_lenient": true,
   "cover": {
     "title": "MCU: Caminho para Doomsday",
     "subtitle": "Mapa de Leitura Ramificado (Stress Test)",
     "author": "READEN",
-    "image": null,
-    "style": "night"
+    "image": "assets/img/cover_multiverse.png",
+    "style": "mystic_emerald"
   }
 }

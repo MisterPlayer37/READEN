@@ -1,0 +1,26 @@
+{
+  "id": "deadpool_wolverine",
+  "title": "Deadpool & Wolverine (2024)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{street_noir} \\img{assets/img/card_deadpool_wolverine.png}{Âncora Temporal} Wade Wilson atravessa linhas mortas com Logan para salvar seu universo, expondo falhas críticas na malha multiversal."
+    }
+  ],
+  "next": "doomsday",
+  "branches": [
+    {
+      "label": "Retro-Terra: Quarteto Fantástico",
+      "target": "fantastic_4",
+      "slot": "top",
+      "require_flags": [],
+      "time_gate": null
+    }
+  ],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

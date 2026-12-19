@@ -4,7 +4,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{paper} Em Westview, a dor de Wanda Maximoff molda uma realidade paralela que desperta a Feiticeira Escarlate."
+      "text": "\\style{mystic_emerald} \\img{assets/img/card_wandavision.png}{Anomalia Hex} Em Westview, a dor de Wanda Maximoff molda uma realidade paralela que desperta a Feiticeira Escarlate."
     }
   ],
   "next": "agatha",

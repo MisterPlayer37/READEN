@@ -1,0 +1,12 @@
+{
+  "id": "retro_60s",
+  "palette": {
+    "background": "#F2EFE7",
+    "text": "#18293D",
+    "accent": "#2563EB",
+    "audio_bar": "#E0E8F5",
+    "border": "#60A5FA"
+  },
+  "font_family": "sans",
+  "fallback_style": "paper"
+}

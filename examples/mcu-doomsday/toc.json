@@ -31,6 +31,12 @@
       "kind": "trunk"
     },
     {
+      "id": "deadpool_wolverine",
+      "title": "Deadpool & Wolverine (2024)",
+      "order": 0,
+      "kind": "trunk"
+    },
+    {
       "id": "doomsday",
       "title": "Vingadores: Doomsday",
       "order": 0,
@@ -71,6 +77,13 @@
     {
       "id": "loki",
       "title": "Loki (Série)",
+      "order": 1,
+      "kind": "convergent",
+      "return_target": "deadpool_wolverine"
+    },
+    {
+      "id": "fantastic_4",
+      "title": "Quarteto Fantástico: Primeiros Passos (2025)",
       "order": 1,
       "kind": "convergent",
       "return_target": "doomsday"

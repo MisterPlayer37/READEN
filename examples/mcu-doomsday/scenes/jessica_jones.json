@@ -4,7 +4,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{paper} A investigadora particular enfrenta traumas do passado e o controle mental de Kilgrave pelas ruas sombrias de Nova York."
+      "text": "\\style{street_noir} A investigadora particular enfrenta traumas do passado e o controle mental de Kilgrave pelas ruas sombrias de Nova York."
     }
   ],
   "next": "defenders",

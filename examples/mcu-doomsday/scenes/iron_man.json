@@ -4,7 +4,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{paper} Tony Stark constrói a armadura Mark I para escapar do cativeiro e revela ao mundo sua identidade como Homem de Ferro. O ponto de partida da linha principal."
+      "text": "\\style{tech_cyan} \\img{assets/img/card_iron_man.png}{Reator Arc} Tony Stark constrói a armadura Mark I para escapar do cativeiro e revela ao mundo sua identidade como Homem de Ferro. O ponto de partida da linha principal."
     }
   ],
   "next": "hulk",

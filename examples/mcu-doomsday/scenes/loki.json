@@ -4,10 +4,10 @@
   "blocks": [
     {
       "type": "text",
-      "text": "\\style{night} Fora do tempo na AVT, Loki assume o trono das linhas temporais para sustentar o multiverso vivo até a chegada de Doomsday."
+      "text": "\\style{mystic_emerald} \\img{assets/img/card_loki.png}{Trono do Tempo} \\spoilerimg{assets/img/spoiler_tva.png}{Monitor da AVT (Spoiler)} Fora do tempo na AVT, Loki assume o trono das linhas temporais para sustentar o multiverso vivo."
     }
   ],
-  "next": "doomsday",
+  "next": "deadpool_wolverine",
   "branches": [],
   "page_style": null,
   "map_update": null,
