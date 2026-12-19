@@ -1,0 +1,206 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs;
+use std::path::{Component, Path};
+
+use crate::manifest::Manifest;
+use crate::scene::{Block, Scene};
+
+#[derive(Debug, Default)]
+pub struct ValidationReport {
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+    pub manifest: Option<Manifest>,
+    pub scenes: Vec<Scene>,
+}
+
+impl ValidationReport {
+    pub fn is_ok(&self) -> bool {
+        self.errors.is_empty()
+    }
+}
+
+pub fn is_safe_relative_path(raw: &str) -> bool {
+    if raw.is_empty() {
+        return false;
+    }
+    let path = Path::new(raw);
+    if path.is_absolute() {
+        return false;
+    }
+    path.components()
+        .all(|c| !matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+}
+
+fn check_asset_exists(book_dir: &Path, rel_path: &str, context: &str, errors: &mut Vec<String>) {
+    if !is_safe_relative_path(rel_path) {
+        errors.push(format!("{context}: invalid relative path '{rel_path}'"));
+        return;
+    }
+    let full = book_dir.join(rel_path);
+    if !full.is_file() {
+        errors.push(format!("{context}: missing asset '{rel_path}'"));
+    }
+}
+
+pub fn validate_book(book_dir: &Path) -> ValidationReport {
+    let mut report = ValidationReport::default();
+
+    let manifest_path = book_dir.join("manifest.json");
+    let manifest_raw = match fs::read_to_string(&manifest_path) {
+        Ok(s) => s,
+        Err(e) => {
+            report
+                .errors
+                .push(format!("manifest.json: failed to read ({e})"));
+            return report;
+        }
+    };
+
+    let manifest: Manifest = match serde_json::from_str(&manifest_raw) {
+        Ok(m) => m,
+        Err(e) => {
+            report
+                .errors
+                .push(format!("manifest.json: invalid JSON ({e})"));
+            return report;
+        }
+    };
+
+    if manifest.format_version != "0.1" {
+        report.errors.push(format!(
+            "manifest.json: unsupported format_version '{}' (expected '0.1')",
+            manifest.format_version
+        ));
+    }
+
+    if let Some(assets) = &manifest.assets {
+        for audio in &assets.audio {
+            check_asset_exists(book_dir, audio, "manifest.assets.audio", &mut report.errors);
+        }
+        for map in &assets.maps {
+            check_asset_exists(book_dir, map, "manifest.assets.maps", &mut report.errors);
+        }
+    }
+
+    let mut scenes_by_id: HashMap<String, Scene> = HashMap::new();
+    let mut ordered_scenes = Vec::new();
+
+    for rel_scene in &manifest.scenes {
+        if !is_safe_relative_path(rel_scene) {
+            report.errors.push(format!(
+                "manifest.scenes: invalid relative path '{rel_scene}'"
+            ));
+            continue;
+        }
+        let scene_path = book_dir.join(rel_scene);
+        let raw = match fs::read_to_string(&scene_path) {
+            Ok(s) => s,
+            Err(e) => {
+                report
+                    .errors
+                    .push(format!("{rel_scene}: failed to read ({e})"));
+                continue;
+            }
+        };
+        let scene: Scene = match serde_json::from_str(&raw) {
+            Ok(s) => s,
+            Err(e) => {
+                report
+                    .errors
+                    .push(format!("{rel_scene}: invalid JSON ({e})"));
+                continue;
+            }
+        };
+
+        if scenes_by_id.contains_key(&scene.id) {
+            report.errors.push(format!(
+                "{rel_scene}: duplicate scene id '{}'",
+                scene.id
+            ));
+            continue;
+        }
+
+        for block in &scene.blocks {
+            if let Block::Audio { src, .. } = block {
+                check_asset_exists(
+                    book_dir,
+                    src,
+                    &format!("scene '{}' audio block", scene.id),
+                    &mut report.errors,
+                );
+            }
+        }
+
+        scenes_by_id.insert(scene.id.clone(), scene.clone());
+        ordered_scenes.push(scene);
+    }
+
+    if !scenes_by_id.contains_key(&manifest.entry_scene) {
+        report.errors.push(format!(
+            "manifest.entry_scene: scene '{}' not found",
+            manifest.entry_scene
+        ));
+    }
+
+    let mut granted_flags: HashSet<String> = HashSet::new();
+    for scene in &ordered_scenes {
+        for flag in &scene.set_flags {
+            granted_flags.insert(flag.clone());
+        }
+        for choice in &scene.choices {
+            if !scenes_by_id.contains_key(&choice.target) {
+                report.errors.push(format!(
+                    "scene '{}': choice '{}' targets missing scene '{}'",
+                    scene.id, choice.label, choice.target
+                ));
+            }
+        }
+    }
+
+    // Reachability check (warning only)
+    if scenes_by_id.contains_key(&manifest.entry_scene) {
+        let mut visited: HashSet<String> = HashSet::new();
+        let mut queue: VecDeque<String> = VecDeque::new();
+        visited.insert(manifest.entry_scene.clone());
+        queue.push_back(manifest.entry_scene.clone());
+
+        while let Some(id) = queue.pop_front() {
+            if let Some(scene) = scenes_by_id.get(&id) {
+                for choice in &scene.choices {
+                    if scenes_by_id.contains_key(&choice.target)
+                        && visited.insert(choice.target.clone())
+                    {
+                        queue.push_back(choice.target.clone());
+                    }
+                }
+            }
+        }
+
+        for scene in &ordered_scenes {
+            if !visited.contains(&scene.id) {
+                report
+                    .warnings
+                    .push(format!("unreachable scene '{}'", scene.id));
+            }
+        }
+    }
+
+    // Ungranted require_flags check (warning only)
+    let mut warned_flags: HashSet<String> = HashSet::new();
+    for scene in &ordered_scenes {
+        for choice in &scene.choices {
+            for req in &choice.require_flags {
+                if !granted_flags.contains(req) && warned_flags.insert(req.clone()) {
+                    report.warnings.push(format!(
+                        "require_flags '{req}' (e.g. in scene '{}') is never granted by any scene",
+                        scene.id
+                    ));
+                }
+            }
+        }
+    }
+
+    report.manifest = Some(manifest);
+    report.scenes = ordered_scenes;
+    report
+}
