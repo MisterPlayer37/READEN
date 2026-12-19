@@ -22,7 +22,16 @@ Dentro de blocos `"type": "text"`, use macros determinísticas (removidas do tex
 - **Desvios que retornam:** faça cenas secundárias convergirem de volta ao nó principal via `next`.
 - **Atlas vivo reutilizável:** mantenha o `base_svg` fixo e troque apenas estados pequenos (ex.: `off` -> `on`).
 
-## 4. Validar e Empacotar
+## 4. Fluxo Assistido por IA (3 Passos)
+1. **Rascunho linear:** escreva a história principal em prosa corrida e marque pontos de desvio com `[ANCHOR: nome_do_ponto]`.
+2. **Segmentação pela IA:** peça à IA para fatiar o texto em `scenes/*.json` com IDs estáveis e links `next` lineares, **preservando sua prosa palavra por palavra** (sem reescrever ou resumir).
+3. **Ramos paralelos (`side plots`):** escreva desvios em separado definindo `attach_after` (âncora de origem), `slot` (`top`/`bottom`) e destino final:
+   - **Convergente (`return_to`):** o desvio volta para a linha principal.
+   - **Salto (`skip_to`):** o desvio pula cenas adiante ou leva a um final alternativo.
+
+Use o modelo pronto em `templates/authoring-pipeline.md`.
+
+## 5. Validar e Empacotar
 ```bash
 cd engine-rs
 cargo run -- validate ../templates/starter-book
