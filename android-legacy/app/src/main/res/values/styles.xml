@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.ReadenLegacy" parent="android:Theme.DeviceDefault.Light.NoActionBar" />
+</resources>
