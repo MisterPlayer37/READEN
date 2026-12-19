@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import com.readen.reader.data.InlineTagParser
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
@@ -549,10 +550,45 @@ private fun NodeReaderBody(
             .fillMaxSize()
             .nestedScroll(nestedScrollConn),
     ) {
-        // Center reading area
+        // Invisible left edge zone (0.0..0.20): linear back (underneath interactive controls)
+        if (canGoBack) {
+            val backInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth(0.20f)
+                    .fillMaxHeight()
+                    .zIndex(0f)
+                    .clickable(
+                        interactionSource = backInteraction,
+                        indication = null,
+                        onClick = onBack,
+                    ),
+            )
+        }
+
+        // Invisible right edge zone (0.60..1.0): linear forward (next) (underneath interactive controls)
+        if (nextTarget != null) {
+            val nextInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(0.40f)
+                    .fillMaxHeight()
+                    .zIndex(0f)
+                    .clickable(
+                        interactionSource = nextInteraction,
+                        indication = null,
+                        onClick = { onNext(nextTarget) },
+                    ),
+            )
+        }
+
+        // Center reading area (above touch zones so audio/interactive controls consume taps)
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .zIndex(1f)
                 .pointerInput(scene.id) {
                     var dragY = 0f
                     detectVerticalDragGestures(
@@ -694,38 +730,6 @@ private fun NodeReaderBody(
             if (scene.isEnding) {
                 EndingCard(accent = palette.accent, onRestart = onRestart)
             }
-        }
-
-        // Invisible left edge zone (0.0..0.20): linear back
-        if (canGoBack) {
-            val backInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth(0.20f)
-                    .fillMaxHeight()
-                    .clickable(
-                        interactionSource = backInteraction,
-                        indication = null,
-                        onClick = onBack,
-                    ),
-            )
-        }
-
-        // Invisible right edge zone (0.60..1.0): linear forward (next)
-        if (nextTarget != null) {
-            val nextInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxWidth(0.40f)
-                    .fillMaxHeight()
-                    .clickable(
-                        interactionSource = nextInteraction,
-                        indication = null,
-                        onClick = { onNext(nextTarget) },
-                    ),
-            )
         }
 
         // Full-width top/bottom branch touch zones (icon-only, respecting safe insets)
@@ -879,12 +883,20 @@ private fun SlimAudioPill(
         0f
     }
 
+    val pillInteraction = remember { MutableInteractionSource() }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = palette.audioBar,
             border = BorderStroke(0.5.dp, palette.accent.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(2f)
+                .clickable(
+                    interactionSource = pillInteraction,
+                    indication = null,
+                    onClick = {},
+                ),
         ) {
             Box {
                 if (audioBarTile != null) {
