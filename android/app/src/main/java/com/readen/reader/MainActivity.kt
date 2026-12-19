@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
+import com.readen.reader.model.Block
 import com.readen.reader.model.MapUpdate
 import com.readen.reader.state.ReaderState
 import com.readen.reader.state.ReaderStateStore
@@ -37,14 +38,39 @@ class MainActivity : ComponentActivity() {
                     onDispose { audioController.stop() }
                 }
 
-                fun enterScene(loaded: LoadedBook, targetId: String, current: ReaderState): ReaderState {
+                fun enterScene(
+                    loaded: LoadedBook,
+                    targetId: String,
+                    current: ReaderState,
+                    pushHistory: Boolean,
+                ): ReaderState {
                     val scene = loaded.scenesById[targetId] ?: return current
                     audioController.stop()
                     scene.mapUpdate?.let { activeMap = it }
+
+                    val nextEntityStates = current.entityStates.toMutableMap()
+                    for (block in scene.blocks) {
+                        if (block is Block.MapUpdate) {
+                            nextEntityStates[block.entityId] = block.assetState
+                        }
+                    }
+
+                    val nextHistory = if (pushHistory) {
+                        if (current.historyStack.lastOrNull() == scene.id) {
+                            current.historyStack
+                        } else {
+                            current.historyStack + scene.id
+                        }
+                    } else {
+                        current.historyStack
+                    }
+
                     val updated = current.copy(
                         currentSceneId = scene.id,
+                        historyStack = nextHistory,
                         visitedScenes = current.visitedScenes + scene.id,
                         flags = current.flags + scene.setFlags,
+                        entityStates = nextEntityStates,
                     )
                     stateStore.save(loaded.manifest.id, updated)
                     return updated
@@ -67,7 +93,7 @@ class MainActivity : ComponentActivity() {
                         }
                         activeMap = loaded.scenesById[validSceneId]?.mapUpdate
                             ?: loaded.scenesById[loaded.manifest.entryScene]?.mapUpdate
-                        state = enterScene(loaded, validSceneId, restored)
+                        state = enterScene(loaded, validSceneId, restored, pushHistory = false)
                     }.onFailure { err ->
                         errorMessage = err.message ?: "Failed to load .readen package"
                     }
@@ -97,22 +123,43 @@ class MainActivity : ComponentActivity() {
                         state = updated
                         stateStore.save(b.manifest.id, updated)
                     },
-                    onSelectChoice = { choice ->
+                    onBack = {
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        state = enterScene(b, choice.target, s)
+                        if (s.historyStack.size > 1) {
+                            val popped = s.historyStack.dropLast(1)
+                            val prevId = popped.last()
+                            state = enterScene(
+                                b,
+                                prevId,
+                                s.copy(historyStack = popped),
+                                pushHistory = false,
+                            )
+                        }
+                    },
+                    onNext = { targetId ->
+                        val b = book ?: return@ReaderScreen
+                        val s = state ?: return@ReaderScreen
+                        state = enterScene(b, targetId, s, pushHistory = true)
+                    },
+                    onSelectBranch = { branch ->
+                        val b = book ?: return@ReaderScreen
+                        val s = state ?: return@ReaderScreen
+                        state = enterScene(b, branch.target, s, pushHistory = true)
                     },
                     onRestart = {
                         val b = book ?: return@ReaderScreen
                         stateStore.clear(b.manifest.id)
                         val fresh = ReaderState(
                             currentSceneId = b.manifest.entryScene,
+                            historyStack = listOf(b.manifest.entryScene),
                             visitedScenes = emptySet(),
                             flags = emptySet(),
+                            entityStates = emptyMap(),
                             freeMode = state?.freeMode ?: false,
                         )
                         activeMap = b.scenesById[b.manifest.entryScene]?.mapUpdate
-                        state = enterScene(b, b.manifest.entryScene, fresh)
+                        state = enterScene(b, b.manifest.entryScene, fresh, pushHistory = false)
                     },
                 )
             }

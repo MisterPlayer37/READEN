@@ -8,6 +8,8 @@ data class Manifest(
     val entryScene: String,
     val scenes: List<String>,
     val assets: Assets? = null,
+    val mapAtlas: MapAtlas? = null,
+    val theme: BookTheme? = null,
 )
 
 data class Assets(
@@ -15,10 +17,30 @@ data class Assets(
     val maps: List<String> = emptyList(),
 )
 
+data class MapAtlas(
+    val baseSvg: String,
+    val entities: Map<String, AtlasEntity>,
+)
+
+data class AtlasEntity(
+    val x: Float,
+    val y: Float,
+    val states: Map<String, String>,
+)
+
+data class BookTheme(
+    val id: String,
+    val palette: Map<String, String> = emptyMap(),
+    val fallbackStyle: String? = null,
+)
+
 data class Scene(
     val id: String,
     val title: String,
     val blocks: List<Block>,
+    val next: String? = null,
+    val branches: List<Branch> = emptyList(),
+    val pageStyle: String? = null,
     val mapUpdate: MapUpdate? = null,
     val setFlags: List<String> = emptyList(),
     val choices: List<Choice> = emptyList(),
@@ -28,6 +50,7 @@ data class Scene(
 sealed interface Block {
     data class Text(val text: String) : Block
     data class Audio(val cue: AudioCue) : Block
+    data class MapUpdate(val entityId: String, val assetState: String) : Block
 }
 
 data class AudioCue(
@@ -47,6 +70,20 @@ data class MapUpdate(
     val location: String,
     val stateLayer: String,
 )
+
+data class Branch(
+    val label: String,
+    val target: String,
+    val slot: BranchSlot? = null,
+    val requireFlags: List<String> = emptyList(),
+    val timeGate: TimeGate? = null,
+)
+
+enum class BranchSlot {
+    TOP,
+    BOTTOM,
+    SPLIT,
+}
 
 data class Choice(
     val label: String,

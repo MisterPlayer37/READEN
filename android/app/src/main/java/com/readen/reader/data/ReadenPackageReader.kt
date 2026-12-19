@@ -2,11 +2,16 @@ package com.readen.reader.data
 
 import android.content.Context
 import com.readen.reader.model.Assets
+import com.readen.reader.model.AtlasEntity
 import com.readen.reader.model.AudioCue
 import com.readen.reader.model.AudioMode
 import com.readen.reader.model.Block
+import com.readen.reader.model.BookTheme
+import com.readen.reader.model.Branch
+import com.readen.reader.model.BranchSlot
 import com.readen.reader.model.Choice
 import com.readen.reader.model.Manifest
+import com.readen.reader.model.MapAtlas
 import com.readen.reader.model.MapUpdate
 import com.readen.reader.model.Scene
 import com.readen.reader.model.TimeGate
@@ -53,7 +58,7 @@ object ReadenPackageReader {
         val manifestFile = File(rootDir, "manifest.json")
         require(manifestFile.isFile) { "Missing manifest.json in .readen package" }
         val manifest = parseManifest(JSONObject(manifestFile.readText()))
-        require(manifest.formatVersion == "0.1") {
+        require(manifest.formatVersion == "0.1" || manifest.formatVersion == "0.2") {
             "Unsupported format_version: ${manifest.formatVersion}"
         }
 
@@ -79,6 +84,50 @@ object ReadenPackageReader {
                 maps = it.optJSONArray("maps").toStringList(),
             )
         }
+
+        val atlasObj = json.optJSONObject("map_atlas")
+        val mapAtlas = atlasObj?.let { atlas ->
+            val entitiesObj = atlas.optJSONObject("entities")
+            val entities = LinkedHashMap<String, AtlasEntity>()
+            if (entitiesObj != null) {
+                for (key in entitiesObj.keys()) {
+                    val eObj = entitiesObj.getJSONObject(key)
+                    val statesObj = eObj.optJSONObject("states")
+                    val states = LinkedHashMap<String, String>()
+                    if (statesObj != null) {
+                        for (sKey in statesObj.keys()) {
+                            states[sKey] = statesObj.getString(sKey)
+                        }
+                    }
+                    entities[key] = AtlasEntity(
+                        x = eObj.getDouble("x").toFloat(),
+                        y = eObj.getDouble("y").toFloat(),
+                        states = states,
+                    )
+                }
+            }
+            MapAtlas(
+                baseSvg = atlas.getString("base_svg"),
+                entities = entities,
+            )
+        }
+
+        val themeObj = json.optJSONObject("theme")
+        val theme = themeObj?.let { t ->
+            val paletteObj = t.optJSONObject("palette")
+            val palette = LinkedHashMap<String, String>()
+            if (paletteObj != null) {
+                for (pKey in paletteObj.keys()) {
+                    palette[pKey] = paletteObj.getString(pKey)
+                }
+            }
+            BookTheme(
+                id = t.getString("id"),
+                palette = palette,
+                fallbackStyle = t.optStringOrNull("fallback_style"),
+            )
+        }
+
         return Manifest(
             formatVersion = json.getString("format_version"),
             id = json.getString("id"),
@@ -87,6 +136,8 @@ object ReadenPackageReader {
             entryScene = json.getString("entry_scene"),
             scenes = json.getJSONArray("scenes").toStringList(),
             assets = assets,
+            mapAtlas = mapAtlas,
+            theme = theme,
         )
     }
 
@@ -110,6 +161,36 @@ object ReadenPackageReader {
                             )
                         )
                     )
+                    "map_update" -> add(
+                        Block.MapUpdate(
+                            entityId = b.getString("entity_id"),
+                            assetState = b.getString("asset_state"),
+                        )
+                    )
+                }
+            }
+        }
+
+        val branchesArray = json.optJSONArray("branches")
+        val branches = buildList {
+            if (branchesArray != null) {
+                for (i in 0 until branchesArray.length()) {
+                    val br = branchesArray.getJSONObject(i)
+                    val slot = when (br.optStringOrNull("slot")?.lowercase()) {
+                        "top" -> BranchSlot.TOP
+                        "bottom" -> BranchSlot.BOTTOM
+                        "split" -> BranchSlot.SPLIT
+                        else -> null
+                    }
+                    add(
+                        Branch(
+                            label = br.getString("label"),
+                            target = br.getString("target"),
+                            slot = slot,
+                            requireFlags = br.optJSONArray("require_flags").toStringList(),
+                            timeGate = parseTimeGate(br.optJSONObject("time_gate")),
+                        )
+                    )
                 }
             }
         }
@@ -128,24 +209,12 @@ object ReadenPackageReader {
             if (choicesArray != null) {
                 for (i in 0 until choicesArray.length()) {
                     val c = choicesArray.getJSONObject(i)
-                    val tgObj = c.optJSONObject("time_gate")
-                    val timeGate = tgObj?.let {
-                        TimeGate(
-                            mode = if (it.getString("mode").lowercase() == "real") {
-                                TimeGateMode.REAL
-                            } else {
-                                TimeGateMode.STORY
-                            },
-                            after = it.optStringOrNull("after"),
-                            freeModeAllowed = it.getBoolean("free_mode_allowed"),
-                        )
-                    }
                     add(
                         Choice(
                             label = c.getString("label"),
                             target = c.getString("target"),
                             requireFlags = c.optJSONArray("require_flags").toStringList(),
-                            timeGate = timeGate,
+                            timeGate = parseTimeGate(c.optJSONObject("time_gate")),
                         )
                     )
                 }
@@ -156,10 +225,25 @@ object ReadenPackageReader {
             id = json.getString("id"),
             title = json.getString("title"),
             blocks = blocks,
+            next = json.optStringOrNull("next"),
+            branches = branches,
+            pageStyle = json.optStringOrNull("page_style"),
             mapUpdate = mapUpdate,
             setFlags = json.optJSONArray("set_flags").toStringList(),
             choices = choices,
             isEnding = json.optBoolean("is_ending", false),
+        )
+    }
+
+    private fun parseTimeGate(tgObj: JSONObject?): TimeGate? = tgObj?.let {
+        TimeGate(
+            mode = if (it.getString("mode").lowercase() == "real") {
+                TimeGateMode.REAL
+            } else {
+                TimeGateMode.STORY
+            },
+            after = it.optStringOrNull("after"),
+            freeModeAllowed = it.getBoolean("free_mode_allowed"),
         )
     }
 
