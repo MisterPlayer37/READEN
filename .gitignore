@@ -29,3 +29,4 @@ android-legacy/build/
 android-legacy/app/build/
 android-legacy/local.properties
 
+android/.kotlin/

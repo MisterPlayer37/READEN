@@ -219,6 +219,14 @@ fun ReaderScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showAtlas by remember { mutableStateOf(false) }
     var spoilerImage by remember { mutableStateOf<ImageCue?>(null) }
+    var showOnboarding by remember { mutableStateOf(false) }
+    var audioHighlightRect by remember { mutableStateOf<Rect?>(null) }
+
+    LaunchedEffect(book?.manifest?.id, prefs.hasSeenOnboarding) {
+        if (book != null && !prefs.hasSeenOnboarding) {
+            showOnboarding = true
+        }
+    }
 
     val currentScene = if (book != null && state != null) book.scenesById[state.currentSceneId] else null
     val activeStyleId = remember(currentScene) {
@@ -277,6 +285,7 @@ fun ReaderScreen(
                         audioController = audioController,
                         onOpenMenu = { showMenu = true },
                         onOpenSpoilerImage = { spoilerImage = it },
+                        onAudioRectChanged = { audioHighlightRect = it },
                         onBack = onBack,
                         onNext = onNext,
                         onSelectBranch = onSelectBranch,
@@ -302,6 +311,18 @@ fun ReaderScreen(
                     onClose = { spoilerImage = null },
                 )
             }
+
+            if (showOnboarding) {
+                OnboardingOverlay(
+                    audioHighlightRect = audioHighlightRect,
+                    onDismiss = {
+                        showOnboarding = false
+                        if (!prefs.hasSeenOnboarding) {
+                            onUpdatePrefs(prefs.copy(hasSeenOnboarding = true))
+                        }
+                    },
+                )
+            }
         }
 
         if (showMenu) {
@@ -323,6 +344,10 @@ fun ReaderScreen(
                         showMenu = false
                         onImportClick()
                     },
+                    onReplayTutorial = {
+                        showMenu = false
+                        showOnboarding = true
+                    },
                     onExitBook = {
                         showMenu = false
                         onExitBook()
@@ -343,6 +368,7 @@ private fun ReaderMenuSheet(
     onToggleFreeMode: (Boolean) -> Unit,
     onOpenAtlas: () -> Unit,
     onImportClick: () -> Unit,
+    onReplayTutorial: () -> Unit,
     onExitBook: () -> Unit,
 ) {
     Column(
@@ -478,11 +504,17 @@ private fun ReaderMenuSheet(
         }
 
         if (book != null) {
-            TextButton(
-                onClick = onExitBook,
-                modifier = Modifier.align(Alignment.End),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Exit Book", color = PinkActionFg)
+                TextButton(onClick = onReplayTutorial) {
+                    Text("Replay tutorial")
+                }
+                TextButton(onClick = onExitBook) {
+                    Text("Exit Book", color = PinkActionFg)
+                }
             }
         }
 
@@ -502,6 +534,7 @@ private fun NodeReaderBody(
     audioController: AudioPlayerController,
     onOpenMenu: () -> Unit,
     onOpenSpoilerImage: (ImageCue) -> Unit,
+    onAudioRectChanged: (Rect?) -> Unit,
     onBack: () -> Unit,
     onNext: (String) -> Unit,
     onSelectBranch: (Branch) -> Unit,
@@ -702,6 +735,7 @@ private fun NodeReaderBody(
                                         showTranscript = prefs.showTranscripts,
                                         onBoundsChanged = { rect ->
                                             audioBounds["inline_${idx}_${inlineCue.src}"] = rect
+                                            onAudioRectChanged(rect)
                                         },
                                     )
                                 }
@@ -743,6 +777,7 @@ private fun NodeReaderBody(
                                     showTranscript = prefs.showTranscripts,
                                     onBoundsChanged = { rect ->
                                         audioBounds["block_${block.cue.src}"] = rect
+                                        onAudioRectChanged(rect)
                                     },
                                 )
                             }

@@ -11,6 +11,7 @@ data class ReaderPrefs(
     val justifyText: Boolean = false,
     val showAudioBlocks: Boolean = true,
     val showTranscripts: Boolean = false,
+    val hasSeenOnboarding: Boolean = false,
 )
 
 data class ReaderState(
@@ -40,6 +41,7 @@ class ReaderStateStore(context: Context) {
         justifyText = prefs.getBoolean("pref_justify", false),
         showAudioBlocks = prefs.getBoolean("pref_show_audio", true),
         showTranscripts = prefs.getBoolean("pref_show_transcripts", false),
+        hasSeenOnboarding = prefs.getBoolean("pref_has_seen_onboarding", false),
     )
 
     fun savePrefs(readerPrefs: ReaderPrefs) {
@@ -49,6 +51,7 @@ class ReaderStateStore(context: Context) {
             .putBoolean("pref_justify", readerPrefs.justifyText)
             .putBoolean("pref_show_audio", readerPrefs.showAudioBlocks)
             .putBoolean("pref_show_transcripts", readerPrefs.showTranscripts)
+            .putBoolean("pref_has_seen_onboarding", readerPrefs.hasSeenOnboarding)
             .commit()
     }
 
