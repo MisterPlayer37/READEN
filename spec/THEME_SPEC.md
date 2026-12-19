@@ -39,3 +39,14 @@ A READEN v0.2 book can define an external two-file theme (`theme.json` + a `tile
 ## 2. Fallback Behavior
 - If a scene specifies `page_style` not explicitly styled by the theme, the reader applies the theme's `fallback_style` / accent highlight card.
 - If `tilemap` or a specific region is absent, the reader falls back cleanly to `palette` colors.
+
+## 3. `.readentheme` Standalone Package Format
+A `.readentheme` file is a self-contained ZIP archive for distributing community themes:
+- `theme.json` (required, at archive root)
+- Optional `tilemap.png` (or path referenced by `tilemap.src`)
+- Optional open-source `fonts/*.ttf` or `fonts/*.otf` (referenced by `font_file`)
+
+Pack and validate via:
+```bash
+readen-cli pack-theme <theme_dir> -o <name>.readentheme
+```

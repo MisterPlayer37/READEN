@@ -8,10 +8,10 @@ use serde::Serialize;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, Theme};
 use crate::scene::Block;
 use crate::validator::{
-    ValidationReport, build_toc, extract_inline_asset_paths, validate_book,
+    ValidationReport, build_toc, extract_inline_asset_paths, is_safe_relative_path, validate_book,
 };
 
 #[derive(Debug, Serialize)]
@@ -177,4 +177,62 @@ pub fn inspect_package(package_path: &Path) -> Result<InspectSummary> {
         scene_count: manifest.scenes.len(),
         asset_count,
     })
+}
+
+pub fn pack_theme(theme_dir: &Path, out_file: &Path) -> Result<Theme> {
+    let theme_json_path = theme_dir.join("theme.json");
+    let raw = fs::read_to_string(&theme_json_path)
+        .with_context(|| format!("failed to read '{}'", theme_json_path.display()))?;
+    let theme: Theme = serde_json::from_str(&raw)
+        .with_context(|| format!("invalid JSON in '{}'", theme_json_path.display()))?;
+
+    let mut entries = BTreeSet::new();
+    entries.insert("theme.json".to_string());
+
+    if let Some(tm) = &theme.tilemap {
+        if !is_safe_relative_path(&tm.src) {
+            bail!("theme.json: invalid relative tilemap.src '{}'", tm.src);
+        }
+        if !theme_dir.join(&tm.src).is_file() {
+            bail!("theme.json: missing tilemap.src '{}'", tm.src);
+        }
+        for (name, rect) in &tm.regions {
+            if rect.w == 0 || rect.h == 0 {
+                bail!("theme.json: tilemap region '{name}' must have w > 0 and h > 0");
+            }
+        }
+        entries.insert(tm.src.clone());
+    }
+
+    if let Some(ff) = &theme.font_file {
+        if !is_safe_relative_path(ff) {
+            bail!("theme.json: invalid relative font_file '{ff}'");
+        }
+        let lower = ff.to_ascii_lowercase();
+        if !lower.ends_with(".ttf") && !lower.ends_with(".otf") {
+            bail!("theme.json: font_file '{ff}' must be .ttf or .otf");
+        }
+        if !theme_dir.join(ff).is_file() {
+            bail!("theme.json: missing font_file '{ff}'");
+        }
+        entries.insert(ff.clone());
+    }
+
+    if let Some(parent) = out_file.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create '{}'", parent.display()))?;
+    }
+
+    let file = File::create(out_file)
+        .with_context(|| format!("failed to create '{}'", out_file.display()))?;
+    let mut zip = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+    for entry in entries {
+        write_zip_entry(&mut zip, theme_dir, &entry, options)?;
+    }
+    zip.finish().context("failed to finalize .readentheme archive")?;
+    Ok(theme)
 }

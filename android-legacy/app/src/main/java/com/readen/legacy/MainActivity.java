@@ -47,10 +47,13 @@ import java.util.Set;
 public class MainActivity extends Activity {
 
     private static final int REQ_OPEN_READEN = 1001;
+    private static final int REQ_OPEN_THEME = 1002;
 
     private ReaderStateStore stateStore;
     private LibraryStore libraryStore;
+    private ThemeStore themeStore;
     private ReaderStateStore.ReaderPrefs prefs;
+    private ThemeStore.LoadedCustomTheme activeCustomTheme;
     private ReadenPackageReader.LoadedBook currentBook;
     private ReaderStateStore.ReaderState currentState;
     private ReadenModels.MapUpdate activeMap;
@@ -85,6 +88,8 @@ public class MainActivity extends Activity {
     private TextView txtEmptyState;
     private LinearLayout containerLibrary;
     private Button btnOpenEmpty;
+    private Button btnImportThemeEmpty;
+    private TextView txtThemeStatus;
     private TextView txtSceneTitle;
     private LinearLayout containerBlocks;
     private LinearLayout cardEnding;
@@ -128,7 +133,9 @@ public class MainActivity extends Activity {
         touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         stateStore = new ReaderStateStore(getApplicationContext());
         libraryStore = new LibraryStore(getApplicationContext());
+        themeStore = new ThemeStore(getApplicationContext());
         prefs = stateStore.loadPrefs();
+        activeCustomTheme = themeStore.loadTheme(prefs.activeCustomThemeId);
 
         rootContainer = (FrameLayout) findViewById(R.id.rootContainer);
         imgBgTile = (ImageView) findViewById(R.id.imgBgTile);
@@ -137,6 +144,15 @@ public class MainActivity extends Activity {
         txtEmptyState = (TextView) findViewById(R.id.txtEmptyState);
         containerLibrary = (LinearLayout) findViewById(R.id.containerLibrary);
         btnOpenEmpty = (Button) findViewById(R.id.btnOpenEmpty);
+        btnImportThemeEmpty = (Button) findViewById(R.id.btnImportThemeEmpty);
+        txtThemeStatus = (TextView) findViewById(R.id.txtThemeStatus);
+
+        btnImportThemeEmpty.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                launchFilePicker(REQ_OPEN_THEME);
+            }
+        });
         txtSceneTitle = (TextView) findViewById(R.id.txtSceneTitle);
         containerBlocks = (LinearLayout) findViewById(R.id.containerBlocks);
         cardEnding = (LinearLayout) findViewById(R.id.cardEnding);
@@ -167,7 +183,7 @@ public class MainActivity extends Activity {
         btnOpenEmpty.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                launchFilePicker();
+                launchFilePicker(REQ_OPEN_READEN);
             }
         });
 
@@ -211,7 +227,7 @@ public class MainActivity extends Activity {
 
         Intent launchIntent = getIntent();
         if (launchIntent != null && Intent.ACTION_VIEW.equals(launchIntent.getAction()) && launchIntent.getData() != null) {
-            loadPackage(launchIntent.getData());
+            handleIncomingUri(launchIntent.getData());
         } else {
             restoreLastBook();
         }
@@ -223,7 +239,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
-            loadPackage(intent.getData());
+            handleIncomingUri(intent.getData());
         }
     }
 
@@ -346,26 +362,26 @@ public class MainActivity extends Activity {
                 && rawY <= loc[1] + v.getHeight();
     }
 
-    private void launchFilePicker() {
+    private void launchFilePicker(int reqCode) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         try {
-            startActivityForResult(intent, REQ_OPEN_READEN);
+            startActivityForResult(intent, reqCode);
         } catch (ActivityNotFoundException ex) {
             Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
             fallback.addCategory(Intent.CATEGORY_OPENABLE);
             fallback.setType("*/*");
-            startActivityForResult(Intent.createChooser(fallback, "Abrir .readen"), REQ_OPEN_READEN);
+            startActivityForResult(Intent.createChooser(fallback, "Abrir arquivo"), reqCode);
         }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_OPEN_READEN && resultCode == RESULT_OK && data != null) {
+        if (resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
-            if (uri != null) {
+            if (requestCode == REQ_OPEN_READEN) {
                 try {
                     getContentResolver().takePersistableUriPermission(
                             uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -373,7 +389,63 @@ public class MainActivity extends Activity {
                 }
                 stateStore.saveLastBookUri(uri.toString());
                 loadPackage(uri);
+            } else if (requestCode == REQ_OPEN_THEME) {
+                importThemeUri(uri);
             }
+        }
+    }
+
+    private void handleIncomingUri(Uri uri) {
+        boolean isThemeZip = false;
+        try {
+            InputStream stream = getContentResolver().openInputStream(uri);
+            if (stream != null) {
+                java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(stream));
+                boolean hasManifest = false;
+                boolean hasTheme = false;
+                try {
+                    java.util.zip.ZipEntry entry;
+                    while ((entry = zip.getNextEntry()) != null) {
+                        String n = entry.getName();
+                        if ("manifest.json".equals(n)) hasManifest = true;
+                        if ("theme.json".equals(n)) hasTheme = true;
+                        zip.closeEntry();
+                    }
+                } finally {
+                    zip.close();
+                }
+                isThemeZip = !hasManifest && hasTheme;
+            }
+        } catch (Exception ignored) {
+        }
+        if (isThemeZip) {
+            importThemeUri(uri);
+        } else {
+            loadPackage(uri);
+        }
+    }
+
+    private void importThemeUri(Uri uri) {
+        try {
+            InputStream stream = getContentResolver().openInputStream(uri);
+            if (stream == null) {
+                Toast.makeText(this, "Não foi possível abrir o tema.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            ThemeStore.LoadedCustomTheme loaded;
+            try {
+                loaded = themeStore.importFromStream(stream);
+            } finally {
+                stream.close();
+            }
+            activeCustomTheme = loaded;
+            prefs.themeMode = "custom";
+            prefs.activeCustomThemeId = loaded.theme.id;
+            stateStore.savePrefs(prefs);
+            Toast.makeText(this, "Tema ativo: " + loaded.theme.id, Toast.LENGTH_SHORT).show();
+            renderCurrentScene();
+        } catch (Exception e) {
+            Toast.makeText(this, "Erro no tema: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -623,6 +695,12 @@ public class MainActivity extends Activity {
             bottomBranchZone.setVisibility(View.GONE);
             imgBgTile.setVisibility(View.GONE);
             rootContainer.setBackgroundColor(0xFFFAF8F5);
+            if (txtThemeStatus != null) {
+                String status = "custom".equals(prefs.themeMode) && activeCustomTheme != null
+                        ? "Tema ativo: Personalizado (" + activeCustomTheme.theme.id + ")"
+                        : "Tema ativo: Padrão do livro";
+                txtThemeStatus.setText(status);
+            }
             renderLibraryShelf();
             return;
         }
@@ -630,25 +708,30 @@ public class MainActivity extends Activity {
         ReadenModels.Scene scene = currentBook.scenesById.get(currentState.currentSceneId);
         if (scene == null) return;
 
-        // Resolve \style -> manifest.theme -> app default
+        boolean useCustomTheme = "custom".equals(prefs.themeMode) && activeCustomTheme != null;
+
+        // Resolve \style -> manifest.theme -> app default (or custom .readentheme)
         String activeStyleId = null;
-        for (ReadenModels.Block b : scene.blocks) {
-            if ("text".equals(b.type) && b.text != null) {
-                String sid = InlineTagParser.parse(b.text).styleId;
-                if (sid != null) {
-                    activeStyleId = sid;
-                    break;
+        if (!useCustomTheme) {
+            for (ReadenModels.Block b : scene.blocks) {
+                if ("text".equals(b.type) && b.text != null) {
+                    String sid = InlineTagParser.parse(b.text).styleId;
+                    if (sid != null) {
+                        activeStyleId = sid;
+                        break;
+                    }
                 }
             }
         }
         ReadenModels.NodeStyle nodeStyle = null;
-        if (activeStyleId != null) {
+        if (!useCustomTheme && activeStyleId != null) {
             nodeStyle = currentBook.manifest.styles.get(activeStyleId);
             if (nodeStyle == null) {
                 nodeStyle = resolveBuiltInStyle(activeStyleId);
             }
         }
-        ReadenModels.BookTheme theme = currentBook.manifest.theme;
+        ReadenModels.BookTheme theme = useCustomTheme ? activeCustomTheme.theme : currentBook.manifest.theme;
+        File themeRootDir = useCustomTheme ? activeCustomTheme.rootDir : currentBook.rootDir;
 
         int bgColor = parseColorOr(
                 nodeStyle != null && nodeStyle.palette.containsKey("background")
@@ -672,7 +755,7 @@ public class MainActivity extends Activity {
                 0xFFEAE6DF);
 
         rootContainer.setBackgroundColor(bgColor);
-        Bitmap bgTile = sliceTile(currentBook.rootDir, nodeStyle, theme, "bg", "background", "bg_canvas");
+        Bitmap bgTile = sliceTile(themeRootDir, nodeStyle, theme, "bg", "background", "bg_canvas");
         if (bgTile != null) {
             imgBgTile.setImageBitmap(bgTile);
             imgBgTile.setVisibility(View.VISIBLE);
@@ -692,7 +775,7 @@ public class MainActivity extends Activity {
                     ? nodeStyle.fontFile
                     : (theme != null ? theme.fontFile : null);
             if (fontPath != null) {
-                File ff = ReadenPackageReader.resolveAssetFile(currentBook.rootDir, fontPath);
+                File ff = ReadenPackageReader.resolveAssetFile(themeRootDir, fontPath);
                 if (ff.isFile()) {
                     try {
                         tf = Typeface.createFromFile(ff);
@@ -787,7 +870,7 @@ public class MainActivity extends Activity {
             protectedViews.add(cardEnding);
         }
 
-        renderBranchZones(scene, nodeStyle, theme);
+        renderBranchZones(scene, nodeStyle, theme, themeRootDir);
         if (currentState != null && !currentState.branchStack.isEmpty()) {
             GradientDrawable chipBg = new GradientDrawable();
             chipBg.setColor(Color.argb(40, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
@@ -808,7 +891,8 @@ public class MainActivity extends Activity {
     private void renderBranchZones(
             ReadenModels.Scene scene,
             ReadenModels.NodeStyle nodeStyle,
-            ReadenModels.BookTheme theme) {
+            ReadenModels.BookTheme theme,
+            File themeRootDir) {
         List<ReadenModels.Branch> branches = new ArrayList<ReadenModels.Branch>();
         boolean isCoverPage = scene.isCover || "cover".equals(scene.id);
         if (!isCoverPage) {
@@ -844,7 +928,7 @@ public class MainActivity extends Activity {
         }
         if (topBranch == null) topBranch = branches.get(0);
 
-        Bitmap topTile = sliceTile(currentBook.rootDir, nodeStyle, theme, "branch_top", "zone_branch_top", "button");
+        Bitmap topTile = sliceTile(themeRootDir, nodeStyle, theme, "branch_top", "zone_branch_top", "button");
         topBranchZone.setVisibility(View.VISIBLE);
         topBranchZone.addView(createBranchZoneView(topBranch, "«", topTile));
 
@@ -856,7 +940,7 @@ public class MainActivity extends Activity {
         if (bottomBranches.isEmpty()) {
             bottomBranchZone.setVisibility(View.GONE);
         } else {
-            Bitmap botTile = sliceTile(currentBook.rootDir, nodeStyle, theme, "branch_bottom", "zone_branch_bottom", "branch_top", "button");
+            Bitmap botTile = sliceTile(themeRootDir, nodeStyle, theme, "branch_bottom", "zone_branch_bottom", "branch_top", "button");
             bottomBranchZone.setVisibility(View.VISIBLE);
             for (ReadenModels.Branch b : bottomBranches) {
                 View v = createBranchZoneView(b, "»", botTile);
@@ -1326,10 +1410,57 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 dialog.dismiss();
-                launchFilePicker();
+                launchFilePicker(REQ_OPEN_READEN);
             }
         });
         panel.addView(btnOpenNew);
+
+        final TextView themeModeLabel = new TextView(this);
+        themeModeLabel.setText("custom".equals(prefs.themeMode) && activeCustomTheme != null
+                ? "Tema: Personalizado (" + activeCustomTheme.theme.id + ")"
+                : "Tema: Padrão do livro");
+        panel.addView(themeModeLabel);
+
+        LinearLayout themeModeRow = new LinearLayout(this);
+        Button btnThemeBook = new Button(this);
+        btnThemeBook.setText("Padrão do livro");
+        btnThemeBook.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                prefs.themeMode = "book";
+                stateStore.savePrefs(prefs);
+                themeModeLabel.setText("Tema: Padrão do livro");
+                renderCurrentScene();
+            }
+        });
+        Button btnThemeCustom = new Button(this);
+        btnThemeCustom.setText("Personalizado");
+        btnThemeCustom.setEnabled(activeCustomTheme != null);
+        btnThemeCustom.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (activeCustomTheme != null) {
+                    prefs.themeMode = "custom";
+                    stateStore.savePrefs(prefs);
+                    themeModeLabel.setText("Tema: Personalizado (" + activeCustomTheme.theme.id + ")");
+                    renderCurrentScene();
+                }
+            }
+        });
+        themeModeRow.addView(btnThemeBook);
+        themeModeRow.addView(btnThemeCustom);
+        panel.addView(themeModeRow);
+
+        Button btnImportTheme = new Button(this);
+        btnImportTheme.setText("Importar .readentheme");
+        btnImportTheme.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                launchFilePicker(REQ_OPEN_THEME);
+            }
+        });
+        panel.addView(btnImportTheme);
 
         if (currentBook != null && currentState != null && !currentState.branchStack.isEmpty()) {
             Button btnTrunk = new Button(this);

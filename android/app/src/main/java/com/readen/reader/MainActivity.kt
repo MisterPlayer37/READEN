@@ -23,7 +23,9 @@ import com.readen.reader.data.InlineTagParser
 import com.readen.reader.data.LibraryEntry
 import com.readen.reader.data.LibraryStore
 import com.readen.reader.data.LoadedBook
+import com.readen.reader.data.LoadedCustomTheme
 import com.readen.reader.data.ReadenPackageReader
+import com.readen.reader.data.ThemeStore
 import com.readen.reader.model.Block
 import com.readen.reader.model.MapUpdate
 import com.readen.reader.state.ReaderNavigation
@@ -37,6 +39,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private lateinit var stateStore: ReaderStateStore
     private lateinit var libraryStore: LibraryStore
+    private lateinit var themeStore: ThemeStore
     private var latestBook: LoadedBook? = null
     private var latestState: ReaderState? = null
     private var latestPrefs: ReaderPrefs = ReaderPrefs()
@@ -59,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
         stateStore = ReaderStateStore(applicationContext)
         libraryStore = LibraryStore(applicationContext)
+        themeStore = ThemeStore(applicationContext)
         latestPrefs = stateStore.loadPrefs()
 
         if (intent?.action == Intent.ACTION_VIEW && intent.data != null) {
@@ -70,6 +74,9 @@ class MainActivity : ComponentActivity() {
                 var book by remember { mutableStateOf<LoadedBook?>(null) }
                 var state by remember { mutableStateOf<ReaderState?>(null) }
                 var prefs by remember { mutableStateOf(latestPrefs) }
+                var activeCustomTheme by remember {
+                    mutableStateOf<LoadedCustomTheme?>(themeStore.loadTheme(latestPrefs.activeCustomThemeId))
+                }
                 var libraryEntries by remember { mutableStateOf(libraryStore.listEntries()) }
                 var activeMap by remember { mutableStateOf<MapUpdate?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -203,11 +210,57 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun importThemeUri(uri: Uri) {
+                    runCatching {
+                        contentResolver.openInputStream(uri)?.use { stream ->
+                            themeStore.importFromStream(stream)
+                        } ?: error("Unable to open selected .readentheme")
+                    }.onSuccess { loadedTheme ->
+                        errorMessage = null
+                        activeCustomTheme = loadedTheme
+                        val updatedPrefs = prefs.copy(
+                            themeMode = "custom",
+                            activeCustomThemeId = loadedTheme.theme.id,
+                        )
+                        prefs = updatedPrefs
+                        stateStore.savePrefs(updatedPrefs)
+                        syncRefs(book, state, updatedPrefs)
+                    }.onFailure { err ->
+                        errorMessage = err.message ?: "Failed to load .readentheme package"
+                    }
+                }
+
+                fun openIncomingUri(uri: Uri) {
+                    val isThemeZip = runCatching {
+                        var hasManifest = false
+                        var hasTheme = false
+                        contentResolver.openInputStream(uri)?.use { stream ->
+                            java.util.zip.ZipInputStream(stream.buffered()).use { zip ->
+                                var entry = zip.nextEntry
+                                while (entry != null) {
+                                    val name = entry.name.trimStart('/')
+                                    if (name == "manifest.json") hasManifest = true
+                                    if (name == "theme.json") hasTheme = true
+                                    zip.closeEntry()
+                                    entry = zip.nextEntry
+                                }
+                            }
+                        }
+                        !hasManifest && hasTheme
+                    }.getOrDefault(false)
+
+                    if (isThemeZip) {
+                        importThemeUri(uri)
+                    } else {
+                        openBook(uri)
+                    }
+                }
+
                 LaunchedEffect(pendingViewUri) {
                     val uri = pendingViewUri
                     if (uri != null) {
                         pendingViewUri = null
-                        openBook(uri)
+                        openIncomingUri(uri)
                     }
                 }
 
@@ -228,16 +281,28 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val openThemeLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument(),
+                ) { uri ->
+                    if (uri != null) {
+                        importThemeUri(uri)
+                    }
+                }
+
                 ReaderScreen(
                     book = book,
                     state = state,
                     prefs = prefs,
+                    activeCustomTheme = activeCustomTheme,
                     libraryEntries = libraryEntries,
                     activeMap = activeMap,
                     errorMessage = errorMessage,
                     audioController = audioController,
                     onImportClick = {
                         openDocLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    },
+                    onImportThemeClick = {
+                        openThemeLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
                     },
                     onOpenLibraryEntry = { entry -> openLibraryEntry(entry) },
                     onRemoveLibraryEntry = { entry ->

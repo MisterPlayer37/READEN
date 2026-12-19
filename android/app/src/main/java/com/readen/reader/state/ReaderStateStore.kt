@@ -15,6 +15,8 @@ data class ReaderPrefs(
     val showAudioBlocks: Boolean = true,
     val showTranscripts: Boolean = false,
     val hasSeenOnboarding: Boolean = false,
+    val themeMode: String = "book", // "book" | "custom"
+    val activeCustomThemeId: String? = null,
 )
 
 data class ReaderState(
@@ -49,6 +51,8 @@ class ReaderStateStore(context: Context) {
         showAudioBlocks = prefs.getBoolean("pref_show_audio", true),
         showTranscripts = prefs.getBoolean("pref_show_transcripts", false),
         hasSeenOnboarding = prefs.getBoolean("pref_has_seen_onboarding", false),
+        themeMode = prefs.getString("pref_theme_mode", "book") ?: "book",
+        activeCustomThemeId = prefs.getString("pref_custom_theme_id", null),
     )
 
     fun savePrefs(readerPrefs: ReaderPrefs) {
@@ -62,6 +66,11 @@ class ReaderStateStore(context: Context) {
             .putBoolean("pref_show_audio", readerPrefs.showAudioBlocks)
             .putBoolean("pref_show_transcripts", readerPrefs.showTranscripts)
             .putBoolean("pref_has_seen_onboarding", readerPrefs.hasSeenOnboarding)
+            .putString("pref_theme_mode", readerPrefs.themeMode)
+            .apply {
+                if (readerPrefs.activeCustomThemeId == null) remove("pref_custom_theme_id")
+                else putString("pref_custom_theme_id", readerPrefs.activeCustomThemeId)
+            }
             .commit()
     }
 

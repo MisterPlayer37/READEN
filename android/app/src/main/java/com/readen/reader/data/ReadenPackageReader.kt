@@ -302,7 +302,7 @@ object ReadenPackageReader {
         }
     }
 
-    private fun parseTheme(t: JSONObject): BookTheme {
+    internal fun parseTheme(t: JSONObject): BookTheme {
         val paletteObj = t.optJSONObject("palette")
         val palette = LinkedHashMap<String, String>()
         if (paletteObj != null) {

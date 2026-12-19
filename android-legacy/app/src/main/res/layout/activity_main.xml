@@ -54,13 +54,32 @@
                         android:textStyle="bold" />
 
                     <Button
+                        android:id="@+id/btnImportThemeEmpty"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginRight="6dp"
+                        android:minHeight="44dp"
+                        android:text=".readentheme"
+                        android:textSize="12sp" />
+
+                    <Button
                         android:id="@+id/btnOpenEmpty"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="44dp"
                         android:text="Importar .readen"
-                        android:textSize="14sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/txtThemeStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="10dp"
+                    android:text="Tema: Padrão do livro"
+                    android:textColor="#8A4B38"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/txtEmptyState"

@@ -26,6 +26,8 @@ public class ReaderStateStore {
         public boolean showAudioBlocks = true;
         public boolean showTranscripts = false;
         public boolean hasSeenOnboarding = false;
+        public String themeMode = "book";
+        public String activeCustomThemeId = null;
     }
 
     public static class ReaderState {
@@ -87,11 +89,14 @@ public class ReaderStateStore {
         rp.showAudioBlocks = prefs.getBoolean("pref_show_audio", true);
         rp.showTranscripts = prefs.getBoolean("pref_show_transcripts", false);
         rp.hasSeenOnboarding = prefs.getBoolean("pref_has_seen_onboarding", false);
+        rp.themeMode = prefs.getString("pref_theme_mode", "book");
+        if (rp.themeMode == null) rp.themeMode = "book";
+        rp.activeCustomThemeId = prefs.getString("pref_custom_theme_id", null);
         return rp;
     }
 
     public void savePrefs(ReaderPrefs rp) {
-        prefs.edit()
+        SharedPreferences.Editor ed = prefs.edit()
                 .putFloat("pref_font_size", Math.max(14f, Math.min(26f, rp.fontSizeSp)))
                 .putString("pref_font_family", rp.fontFamily)
                 .putFloat("pref_line_spacing", Math.max(1.1f, Math.min(2.0f, rp.lineSpacingMult)))
@@ -101,7 +106,13 @@ public class ReaderStateStore {
                 .putBoolean("pref_show_audio", rp.showAudioBlocks)
                 .putBoolean("pref_show_transcripts", rp.showTranscripts)
                 .putBoolean("pref_has_seen_onboarding", rp.hasSeenOnboarding)
-                .commit();
+                .putString("pref_theme_mode", rp.themeMode);
+        if (rp.activeCustomThemeId == null) {
+            ed.remove("pref_custom_theme_id");
+        } else {
+            ed.putString("pref_custom_theme_id", rp.activeCustomThemeId);
+        }
+        ed.commit();
     }
 
     public ReaderState load(String bookId, String defaultEntryScene) {

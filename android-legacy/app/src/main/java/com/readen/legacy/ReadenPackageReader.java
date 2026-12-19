@@ -316,7 +316,7 @@ public final class ReadenPackageReader {
         return m;
     }
 
-    private static ReadenModels.BookTheme parseTheme(JSONObject t) throws Exception {
+    static ReadenModels.BookTheme parseTheme(JSONObject t) throws Exception {
         ReadenModels.BookTheme theme = new ReadenModels.BookTheme();
         theme.id = t.getString("id");
         theme.fallbackStyle = optStringOrNull(t, "fallback_style");
@@ -474,7 +474,7 @@ public final class ReadenPackageReader {
         return null;
     }
 
-    private static void deleteRecursive(File file) {
+    static void deleteRecursive(File file) {
         if (file.isDirectory()) {
             File[] children = file.listFiles();
             if (children != null) {

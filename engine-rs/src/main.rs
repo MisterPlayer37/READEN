@@ -11,7 +11,7 @@ use std::process;
 use anyhow::{Result, bail};
 
 use crate::md_builder::{build_from_markdown, init_book, parse_manuscript_full};
-use crate::packer::{inspect_package, pack_book};
+use crate::packer::{inspect_package, pack_book, pack_theme};
 use crate::validator::{ValidationReport, render_mermaid_graph, validate_book};
 
 fn print_report(report: &ValidationReport) {
@@ -30,7 +30,7 @@ fn print_report(report: &ValidationReport) {
 
 fn run(args: &[String]) -> Result<()> {
     let Some(cmd) = args.get(1).map(String::as_str) else {
-        bail!("usage: readen-cli <init|validate|pack|inspect|build-md|graph> ...");
+        bail!("usage: readen-cli <init|validate|pack|pack-theme|inspect|build-md|graph> ...");
     };
 
     match cmd {
@@ -63,6 +63,22 @@ fn run(args: &[String]) -> Result<()> {
                 eprintln!("warning: {w}");
             }
             println!("packed {out_file}");
+        }
+        "pack-theme" => {
+            let theme_dir = args.get(2).ok_or_else(|| {
+                anyhow::anyhow!("usage: readen-cli pack-theme <dir> -o <name.readentheme>")
+            })?;
+            let out_file = if args.get(3).map(String::as_str) == Some("-o") {
+                args.get(4).ok_or_else(|| {
+                    anyhow::anyhow!("usage: readen-cli pack-theme <dir> -o <name.readentheme>")
+                })?
+            } else {
+                args.get(3).ok_or_else(|| {
+                    anyhow::anyhow!("usage: readen-cli pack-theme <dir> -o <name.readentheme>")
+                })?
+            };
+            let theme = pack_theme(Path::new(theme_dir), Path::new(out_file))?;
+            println!("packed theme '{}' -> {out_file}", theme.id);
         }
         "inspect" => {
             let pkg = args
@@ -940,5 +956,42 @@ Retorno.
         let lenient_missing = validate_book(&book_dir);
         assert!(lenient_missing.is_ok());
         assert!(lenient_missing.warnings.iter().any(|w| w.contains("missing.otf")));
+    }
+
+    #[test]
+    fn pack_theme_validates_and_creates_readentheme_archive() {
+        let tmp = TempDir::new("pack_theme");
+        let theme_dir = tmp.path().join("my_theme");
+        fs::create_dir_all(theme_dir.join("fonts")).unwrap();
+        fs::write(theme_dir.join("tilemap.png"), b"PNG_DUMMY").unwrap();
+        fs::write(theme_dir.join("fonts/Tinos.ttf"), b"TTF_DUMMY").unwrap();
+        fs::write(
+            theme_dir.join("theme.json"),
+            r##"{
+  "id": "emerald-custom",
+  "palette": { "background": "#0F1D18", "text": "#E5F2EC", "accent": "#4ADE80" },
+  "font_file": "fonts/Tinos.ttf",
+  "tilemap": {
+    "src": "tilemap.png",
+    "regions": { "background": { "x": 0, "y": 0, "w": 64, "h": 64 } }
+  }
+}"##,
+        )
+        .unwrap();
+
+        let out = tmp.path().join("emerald.readentheme");
+        let theme = pack_theme(&theme_dir, &out).expect("pack_theme should succeed");
+        assert_eq!(theme.id, "emerald-custom");
+        assert!(out.is_file());
+
+        let file = fs::File::open(&out).unwrap();
+        let mut zip = zip::ZipArchive::new(file).unwrap();
+        assert!(zip.by_name("theme.json").is_ok());
+        assert!(zip.by_name("tilemap.png").is_ok());
+        assert!(zip.by_name("fonts/Tinos.ttf").is_ok());
+
+        fs::remove_file(theme_dir.join("tilemap.png")).unwrap();
+        let err = pack_theme(&theme_dir, &out).unwrap_err();
+        assert!(err.to_string().contains("tilemap.png"));
     }
 }

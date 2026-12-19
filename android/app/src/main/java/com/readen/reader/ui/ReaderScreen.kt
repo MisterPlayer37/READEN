@@ -87,6 +87,7 @@ import com.readen.reader.data.ImageCue
 import com.readen.reader.data.InlineTagParser
 import com.readen.reader.data.LibraryEntry
 import com.readen.reader.data.LoadedBook
+import com.readen.reader.data.LoadedCustomTheme
 import com.readen.reader.data.ReadenPackageReader
 import com.readen.reader.model.AudioCue
 import com.readen.reader.model.AudioMode
@@ -238,11 +239,13 @@ fun ReaderScreen(
     book: LoadedBook?,
     state: ReaderState?,
     prefs: ReaderPrefs,
+    activeCustomTheme: LoadedCustomTheme?,
     libraryEntries: List<LibraryEntry>,
     activeMap: MapUpdate?,
     errorMessage: String?,
     audioController: AudioPlayerController,
     onImportClick: () -> Unit,
+    onImportThemeClick: () -> Unit,
     onOpenLibraryEntry: (LibraryEntry) -> Unit,
     onRemoveLibraryEntry: (LibraryEntry) -> Unit,
     onExitBook: () -> Unit,
@@ -268,20 +271,25 @@ fun ReaderScreen(
         }
     }
 
+    val useCustomTheme = prefs.themeMode == "custom" && activeCustomTheme != null
     val currentScene = if (book != null && state != null) book.scenesById[state.currentSceneId] else null
-    val activeStyleId = remember(currentScene) {
-        currentScene?.blocks?.firstNotNullOfOrNull { block ->
+    val activeStyleId = remember(currentScene, useCustomTheme) {
+        if (useCustomTheme) null
+        else currentScene?.blocks?.firstNotNullOfOrNull { block ->
             if (block is Block.Text) InlineTagParser.parse(block.text).styleId else null
         }
     }
-    val activeNodeStyle = remember(book?.manifest, activeStyleId) {
-        activeStyleId?.let { book?.manifest?.styles?.get(it) ?: resolveBuiltInStyle(it) }
+    val activeNodeStyle = remember(book?.manifest, activeStyleId, useCustomTheme) {
+        if (useCustomTheme) null
+        else activeStyleId?.let { book?.manifest?.styles?.get(it) ?: resolveBuiltInStyle(it) }
     }
-    val palette = remember(activeNodeStyle, book?.manifest?.theme) {
-        resolvePalette(activeNodeStyle, book?.manifest?.theme)
+    val effectiveTheme = if (useCustomTheme) activeCustomTheme?.theme else book?.manifest?.theme
+    val effectiveThemeRoot = if (useCustomTheme) activeCustomTheme?.rootDir else book?.rootDir
+    val palette = remember(activeNodeStyle, effectiveTheme) {
+        resolvePalette(activeNodeStyle, effectiveTheme)
     }
-    val tiles = remember(book?.rootDir, activeNodeStyle, book?.manifest?.theme) {
-        loadSlicedTiles(book?.rootDir, activeNodeStyle, book?.manifest?.theme)
+    val tiles = remember(book?.rootDir, effectiveThemeRoot, activeNodeStyle, effectiveTheme) {
+        loadSlicedTiles(effectiveThemeRoot ?: book?.rootDir, activeNodeStyle, effectiveTheme)
     }
 
     Surface(
@@ -302,10 +310,13 @@ fun ReaderScreen(
             if (book == null || state == null) {
                 LibraryShelfView(
                     entries = libraryEntries,
+                    prefs = prefs,
+                    activeCustomTheme = activeCustomTheme,
                     textColor = palette.text,
                     accentColor = palette.accent,
                     errorMessage = errorMessage,
                     onImportClick = onImportClick,
+                    onImportThemeClick = onImportThemeClick,
                     onOpenEntry = onOpenLibraryEntry,
                     onRemoveEntry = onRemoveLibraryEntry,
                 )
@@ -314,10 +325,13 @@ fun ReaderScreen(
                 if (scene == null) {
                     LibraryShelfView(
                         entries = libraryEntries,
+                        prefs = prefs,
+                        activeCustomTheme = activeCustomTheme,
                         textColor = palette.text,
                         accentColor = palette.accent,
                         errorMessage = errorMessage,
                         onImportClick = onImportClick,
+                        onImportThemeClick = onImportThemeClick,
                         onOpenEntry = onOpenLibraryEntry,
                         onRemoveEntry = onRemoveLibraryEntry,
                     )
@@ -327,6 +341,7 @@ fun ReaderScreen(
                         scene = scene,
                         state = state,
                         prefs = prefs,
+                        activeCustomTheme = activeCustomTheme,
                         palette = palette,
                         tiles = tiles,
                         errorMessage = errorMessage,
@@ -395,6 +410,7 @@ fun ReaderScreen(
                     book = book,
                     state = state,
                     prefs = prefs,
+                    activeCustomTheme = activeCustomTheme,
                     activeMap = activeMap,
                     onUpdatePrefs = onUpdatePrefs,
                     onToggleFreeMode = onToggleFreeMode,
@@ -409,6 +425,10 @@ fun ReaderScreen(
                     onImportClick = {
                         showMenu = false
                         onImportClick()
+                    },
+                    onImportThemeClick = {
+                        showMenu = false
+                        onImportThemeClick()
                     },
                     onReplayTutorial = {
                         showMenu = false
@@ -429,12 +449,14 @@ private fun ReaderMenuSheet(
     book: LoadedBook?,
     state: ReaderState?,
     prefs: ReaderPrefs,
+    activeCustomTheme: LoadedCustomTheme?,
     activeMap: MapUpdate?,
     onUpdatePrefs: (ReaderPrefs) -> Unit,
     onToggleFreeMode: (Boolean) -> Unit,
     onOpenAtlas: () -> Unit,
     onOpenToc: () -> Unit,
     onImportClick: () -> Unit,
+    onImportThemeClick: () -> Unit,
     onReplayTutorial: () -> Unit,
     onExitBook: () -> Unit,
 ) {
@@ -515,6 +537,35 @@ private fun ReaderMenuSheet(
                     onClick = { onUpdatePrefs(prefs.copy(justifyText = true)) },
                     label = { Text("Justify") },
                 )
+            }
+        }
+
+        // Theme mode selector (Padrão do livro / Personalizado)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Tema (${activeCustomTheme?.theme?.id ?: "nenhum importado"})",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = prefs.themeMode != "custom" || activeCustomTheme == null,
+                    onClick = { onUpdatePrefs(prefs.copy(themeMode = "book")) },
+                    label = { Text("Padrão do livro") },
+                )
+                FilterChip(
+                    selected = prefs.themeMode == "custom" && activeCustomTheme != null,
+                    onClick = {
+                        if (activeCustomTheme != null) {
+                            onUpdatePrefs(prefs.copy(themeMode = "custom"))
+                        } else {
+                            onImportThemeClick()
+                        }
+                    },
+                    label = { Text("Personalizado") },
+                )
+                OutlinedButton(onClick = onImportThemeClick) {
+                    Text(".readentheme")
+                }
             }
         }
 
@@ -651,6 +702,7 @@ private fun NodeReaderBody(
     scene: Scene,
     state: ReaderState,
     prefs: ReaderPrefs,
+    activeCustomTheme: LoadedCustomTheme?,
     palette: ResolvedPalette,
     tiles: SlicedThemeTiles,
     errorMessage: String?,
@@ -717,16 +769,22 @@ private fun NodeReaderBody(
     }
 
     val cutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
-    val customFontPath = remember(scene.id, book.manifest) {
-        val styleId = scene.blocks.firstNotNullOfOrNull { b ->
-            if (b is Block.Text) InlineTagParser.parse(b.text).styleId else null
+    val useCustomTheme = prefs.themeMode == "custom" && activeCustomTheme != null
+    val customFontPath = remember(scene.id, book.manifest, useCustomTheme, activeCustomTheme) {
+        if (useCustomTheme) {
+            activeCustomTheme?.theme?.fontFile
+        } else {
+            val styleId = scene.blocks.firstNotNullOfOrNull { b ->
+                if (b is Block.Text) InlineTagParser.parse(b.text).styleId else null
+            }
+            val nodeStyle = styleId?.let { book.manifest.styles[it] }
+            nodeStyle?.fontFile ?: book.manifest.theme?.fontFile
         }
-        val nodeStyle = styleId?.let { book.manifest.styles[it] }
-        nodeStyle?.fontFile ?: book.manifest.theme?.fontFile
     }
-    val fontFamily = remember(prefs.fontFamily, prefs.useBookFont, book.manifest.theme?.fontFamily, customFontPath, book.rootDir) {
+    val customFontRoot = if (useCustomTheme && activeCustomTheme != null) activeCustomTheme.rootDir else book.rootDir
+    val fontFamily = remember(prefs.fontFamily, prefs.useBookFont, useCustomTheme, activeCustomTheme, book.manifest.theme?.fontFamily, customFontPath, customFontRoot) {
         if (prefs.useBookFont && customFontPath != null) {
-            val f = ReadenPackageReader.resolveAssetFile(book.rootDir, customFontPath)
+            val f = ReadenPackageReader.resolveAssetFile(customFontRoot, customFontPath)
             val custom = if (f.isFile) {
                 runCatching { FontFamily(AndroidTypeface.createFromFile(f)) }.getOrNull()
             } else {
@@ -734,8 +792,9 @@ private fun NodeReaderBody(
             }
             if (custom != null) return@remember custom
         }
-        val effective = if (prefs.useBookFont && prefs.fontFamily == "sans" && book.manifest.theme?.fontFamily != null) {
-            book.manifest.theme.fontFamily
+        val themeFamily = if (useCustomTheme) activeCustomTheme?.theme?.fontFamily else book.manifest.theme?.fontFamily
+        val effective = if (prefs.useBookFont && prefs.fontFamily == "sans" && themeFamily != null) {
+            themeFamily
         } else {
             prefs.fontFamily
         }
@@ -1089,10 +1148,13 @@ private fun FullWidthBranchTouchZone(
 @Composable
 private fun LibraryShelfView(
     entries: List<LibraryEntry>,
+    prefs: ReaderPrefs,
+    activeCustomTheme: LoadedCustomTheme?,
     textColor: Color,
     accentColor: Color,
     errorMessage: String?,
     onImportClick: () -> Unit,
+    onImportThemeClick: () -> Unit,
     onOpenEntry: (LibraryEntry) -> Unit,
     onRemoveEntry: (LibraryEntry) -> Unit,
 ) {
@@ -1116,13 +1178,30 @@ private fun LibraryShelfView(
                 fontWeight = FontWeight.Bold,
                 color = textColor,
             )
-            Button(
-                onClick = onImportClick,
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-            ) {
-                Text("Importar .readen")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onImportThemeClick) {
+                    Text(".readentheme", fontSize = 12.sp)
+                }
+                Button(
+                    onClick = onImportClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                ) {
+                    Text("Importar .readen", fontSize = 12.sp)
+                }
             }
         }
+
+        val themeStatus = if (prefs.themeMode == "custom" && activeCustomTheme != null) {
+            "Tema ativo: Personalizado (${activeCustomTheme.theme.id})"
+        } else {
+            "Tema ativo: Padrão do livro"
+        }
+        Text(
+            text = themeStatus,
+            style = MaterialTheme.typography.labelMedium,
+            color = accentColor,
+            modifier = Modifier.padding(top = 6.dp),
+        )
 
         if (errorMessage != null) {
             Card(
