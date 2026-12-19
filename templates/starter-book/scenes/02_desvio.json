@@ -7,6 +7,13 @@
       "text": "Este é um nó secundário opcional. Ao avançar na borda direita, o leitor retorna ao fluxo principal."
     }
   ],
-  "set_flags": ["visited_detour"],
-  "next": "03_continuacao"
+  "next": "03_continuacao",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [
+    "visited_detour"
+  ],
+  "choices": [],
+  "is_ending": null
 }

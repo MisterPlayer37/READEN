@@ -31,7 +31,15 @@ Dentro de blocos `"type": "text"`, use macros determinísticas (removidas do tex
 
 Use o modelo pronto em `templates/authoring-pipeline.md`.
 
-## 5. Validar e Empacotar
+## 5. Escrita em Arquivo Único (`.md`) + `build-md`
+Se preferir escrever o livro inteiro em um único Markdown (`templates/starter-book/manuscript.md`), use cabeçalhos `## @scene <id>` com metadados opcionais (`@title:`, `@next:`, `@branch_top:`, `@branch_bottom:`, `@page_style:`, `@set_flags:`, `@ending: true`). Se `@next:` for omitido, a cena liga automaticamente para a próxima cena do arquivo.
+
+```bash
+cd engine-rs
+cargo run -- build-md ../templates/starter-book/manuscript.md ../templates/starter-book ../dist/starter-from-md.readen
+```
+
+## 6. Validar e Empacotar
 ```bash
 cd engine-rs
 cargo run -- validate ../templates/starter-book

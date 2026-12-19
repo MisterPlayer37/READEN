@@ -12,7 +12,14 @@
     {
       "label": "Explorar o desvio opcional",
       "target": "02_desvio",
-      "slot": "top"
+      "slot": "top",
+      "require_flags": [],
+      "time_gate": null
     }
-  ]
+  ],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null
 }

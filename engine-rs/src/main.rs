@@ -1,4 +1,5 @@
 mod manifest;
+mod md_builder;
 mod packer;
 mod scene;
 mod validator;
@@ -9,6 +10,7 @@ use std::process;
 
 use anyhow::{Result, bail};
 
+use crate::md_builder::build_from_markdown;
 use crate::packer::{inspect_package, pack_book};
 use crate::validator::{ValidationReport, validate_book};
 
@@ -28,7 +30,7 @@ fn print_report(report: &ValidationReport) {
 
 fn run(args: &[String]) -> Result<()> {
     let Some(cmd) = args.get(1).map(String::as_str) else {
-        bail!("usage: readen-cli <validate|pack|inspect> ...");
+        bail!("usage: readen-cli <validate|pack|inspect|build-md> ...");
     };
 
     match cmd {
@@ -65,6 +67,36 @@ fn run(args: &[String]) -> Result<()> {
             }
             let summary = inspect_package(Path::new(pkg))?;
             println!("{}", serde_json::to_string_pretty(&summary)?);
+        }
+        "build-md" => {
+            let md_path = args.get(2).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "usage: readen-cli build-md <manuscript.md> <book_dir> <out.readen>"
+                )
+            })?;
+            let book_dir = args.get(3).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "usage: readen-cli build-md <manuscript.md> <book_dir> <out.readen>"
+                )
+            })?;
+            let out_file = args.get(4).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "usage: readen-cli build-md <manuscript.md> <book_dir> <out.readen>"
+                )
+            })?;
+            let report = build_from_markdown(
+                Path::new(md_path),
+                Path::new(book_dir),
+                Path::new(out_file),
+            )?;
+            for w in &report.warnings {
+                eprintln!("warning: {w}");
+            }
+            println!(
+                "built {} scenes -> {out_file} (0 error(s), {} warning(s))",
+                report.scenes.len(),
+                report.warnings.len()
+            );
         }
         other => bail!("unknown subcommand '{other}'"),
     }
@@ -473,5 +505,65 @@ mod tests {
         let lenient = validate_book(&book_dir);
         assert!(lenient.is_ok(), "expected lenient ok: {:?}", lenient.errors);
         assert!(lenient.warnings.iter().any(|w| w.contains("futuremacro")));
+    }
+
+    #[test]
+    fn build_md_parses_auto_next_branches_and_validates() {
+        let tmp = TempDir::new("build_md");
+        let book_dir = tmp.path().join("book");
+        fs::create_dir_all(book_dir.join("assets/maps")).unwrap();
+        fs::write(book_dir.join("assets/maps/atlas.svg"), b"<svg/>").unwrap();
+        fs::write(
+            book_dir.join("manifest.json"),
+            r#"{
+  "format_version": "0.3",
+  "id": "md-test",
+  "title": "MD Test",
+  "author": "Author",
+  "entry_scene": "s1",
+  "scenes": []
+}"#,
+        )
+        .unwrap();
+
+        let md_ok = r#"
+## @scene s1
+@title: First
+@branch_top: Desvio -> s2
+
+Primeira cena com prosa linear.
+
+## @scene s2
+@title: Detour
+
+Segunda cena (auto-next para s3).
+
+## @scene s3
+@title: End
+@ending: true
+
+Final da história.
+"#;
+        let md_path = tmp.path().join("manuscript.md");
+        fs::write(&md_path, md_ok).unwrap();
+        let out_readen = tmp.path().join("out/test.readen");
+
+        let report = build_from_markdown(&md_path, &book_dir, &out_readen)
+            .expect("build-md should succeed");
+        assert_eq!(report.scenes.len(), 3);
+        assert_eq!(report.scenes[0].next.as_deref(), Some("s2"));
+        assert_eq!(report.scenes[1].next.as_deref(), Some("s3"));
+        assert_eq!(report.scenes[2].next, None);
+        assert!(out_readen.is_file());
+
+        let md_bad = r#"
+## @scene s1
+@branch_bottom: Quebrado -> missing_target
+
+Texto.
+"#;
+        fs::write(&md_path, md_bad).unwrap();
+        let err = build_from_markdown(&md_path, &book_dir, &out_readen).unwrap_err();
+        assert!(err.to_string().contains("missing_target"));
     }
 }

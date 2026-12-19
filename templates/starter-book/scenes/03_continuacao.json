@@ -1,12 +1,17 @@
 {
   "id": "03_continuacao",
   "title": "Cena 3 — Continuação",
-  "page_style": "highlight_default",
   "blocks": [
     {
       "type": "text",
-      "text": "\\mapupdate{beacon}{on} Esta cena demonstra a atualização do atlas vivo e o destaque de página. Edite ou adicione novos nós em scenes/."
+      "text": "\\mapupdate{beacon}{on} Esta cena demonstra a atualização do atlas vivo e o destaque de página. Edite ou adicione novos nós neste arquivo."
     }
   ],
+  "next": null,
+  "branches": [],
+  "page_style": "highlight_default",
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
   "is_ending": true
 }
