@@ -566,4 +566,74 @@ Texto.
         let err = build_from_markdown(&md_path, &book_dir, &out_readen).unwrap_err();
         assert!(err.to_string().contains("missing_target"));
     }
+
+    #[test]
+    fn img_and_spoilerimg_macros_validate_and_check_assets() {
+        let tmp = TempDir::new("img_macros");
+        let book_dir = tmp.path().join("book");
+        write_v02_book(&book_dir, "tower_alquimist", "tower_alquimist_destroyed");
+        fs::create_dir_all(book_dir.join("assets/images")).unwrap();
+        fs::write(book_dir.join("assets/images/inline.png"), b"PNG_DUMMY").unwrap();
+        fs::write(book_dir.join("assets/images/secret.png"), b"PNG_DUMMY").unwrap();
+
+        let make_manifest = |lenient: bool| {
+            format!(
+                r#"{{
+  "format_version": "0.3",
+  "id": "img-test",
+  "title": "Img Test",
+  "author": "Tester",
+  "entry_scene": "a",
+  "compat_lenient": {lenient},
+  "scenes": ["scenes/a.json", "scenes/b.json"],
+  "map_atlas": {{
+    "base_svg": "assets/maps/atlas.svg",
+    "entities": {{
+      "tower_alquimist": {{
+        "x": 100,
+        "y": 50,
+        "states": {{
+          "intact": "assets/maps/intact.svg",
+          "tower_alquimist_destroyed": "assets/maps/destroyed.svg"
+        }}
+      }}
+    }}
+  }}
+}}"#
+            )
+        };
+
+        fs::write(book_dir.join("manifest.json"), make_manifest(false)).unwrap();
+        fs::write(
+            book_dir.join("scenes/a.json"),
+            r#"{
+  "id": "a",
+  "title": "A",
+  "blocks": [{ "type": "text", "text": "\\img{assets/images/inline.png}{Legenda} \\spoilerimg{assets/images/secret.png}{Abrir mapa}" }],
+  "next": "b"
+}"#,
+        )
+        .unwrap();
+        let ok = validate_book(&book_dir);
+        assert!(ok.is_ok(), "expected ok: {:?}", ok.errors);
+
+        fs::write(
+            book_dir.join("scenes/a.json"),
+            r#"{
+  "id": "a",
+  "title": "A",
+  "blocks": [{ "type": "text", "text": "\\img{assets/images/missing.png}" }],
+  "next": "b"
+}"#,
+        )
+        .unwrap();
+        let strict_bad = validate_book(&book_dir);
+        assert!(!strict_bad.is_ok());
+        assert!(strict_bad.errors.iter().any(|e| e.contains("missing.png")));
+
+        fs::write(book_dir.join("manifest.json"), make_manifest(true)).unwrap();
+        let lenient_ok = validate_book(&book_dir);
+        assert!(lenient_ok.is_ok(), "expected lenient ok: {:?}", lenient_ok.errors);
+        assert!(lenient_ok.warnings.iter().any(|w| w.contains("missing.png")));
+    }
 }

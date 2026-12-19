@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -56,11 +57,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -76,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import com.readen.reader.data.ImageCue
 import com.readen.reader.data.InlineTagParser
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
@@ -214,6 +218,7 @@ fun ReaderScreen(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showAtlas by remember { mutableStateOf(false) }
+    var spoilerImage by remember { mutableStateOf<ImageCue?>(null) }
 
     val currentScene = if (book != null && state != null) book.scenesById[state.currentSceneId] else null
     val activeStyleId = remember(currentScene) {
@@ -271,6 +276,7 @@ fun ReaderScreen(
                         errorMessage = errorMessage,
                         audioController = audioController,
                         onOpenMenu = { showMenu = true },
+                        onOpenSpoilerImage = { spoilerImage = it },
                         onBack = onBack,
                         onNext = onNext,
                         onSelectBranch = onSelectBranch,
@@ -285,6 +291,15 @@ fun ReaderScreen(
                     activeMap = activeMap,
                     entityStates = state.entityStates,
                     onClose = { showAtlas = false },
+                )
+            }
+
+            val activeSpoiler = spoilerImage
+            if (activeSpoiler != null && book != null) {
+                SpoilerImageOverlay(
+                    cue = activeSpoiler,
+                    bookRoot = book.rootDir,
+                    onClose = { spoilerImage = null },
                 )
             }
         }
@@ -486,6 +501,7 @@ private fun NodeReaderBody(
     errorMessage: String?,
     audioController: AudioPlayerController,
     onOpenMenu: () -> Unit,
+    onOpenSpoilerImage: (ImageCue) -> Unit,
     onBack: () -> Unit,
     onNext: (String) -> Unit,
     onSelectBranch: (Branch) -> Unit,
@@ -686,6 +702,31 @@ private fun NodeReaderBody(
                                         showTranscript = prefs.showTranscripts,
                                         onBoundsChanged = { rect ->
                                             audioBounds["inline_${idx}_${inlineCue.src}"] = rect
+                                        },
+                                    )
+                                }
+                            }
+                            parsed.images.forEachIndexed { idx, imgCue ->
+                                if (imgCue.isSpoiler) {
+                                    OutlinedButton(
+                                        onClick = { onOpenSpoilerImage(imgCue) },
+                                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f)),
+                                        modifier = Modifier.onGloballyPositioned {
+                                            audioBounds["spoiler_${idx}_${imgCue.src}"] = it.boundsInRoot()
+                                        },
+                                    ) {
+                                        Text(
+                                            text = imgCue.captionOrLabel ?: "Ver imagem",
+                                            color = palette.accent,
+                                        )
+                                    }
+                                } else {
+                                    InlineImageBlock(
+                                        cue = imgCue,
+                                        bookRoot = book.rootDir,
+                                        textColor = palette.text,
+                                        onBoundsChanged = { rect ->
+                                            audioBounds["img_${idx}_${imgCue.src}"] = rect
                                         },
                                     )
                                 }
@@ -1154,6 +1195,147 @@ private fun buildAtlasHtml(
     }
 
     return AtlasBuildResult.Missing("No map_atlas or map_update defined for this book.")
+}
+
+@Composable
+private fun InlineImageBlock(
+    cue: ImageCue,
+    bookRoot: File,
+    textColor: Color,
+    onBoundsChanged: (Rect) -> Unit,
+) {
+    val bmp = remember(cue.src, bookRoot) {
+        val f = ReadenPackageReader.resolveAssetFile(bookRoot, cue.src)
+        if (f.isFile) runCatching { BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() }.getOrNull() else null
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) },
+    ) {
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = cue.captionOrLabel,
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp)),
+            )
+        } else {
+            Text(
+                text = "[Imagem indisponível: ${cue.src}]",
+                style = MaterialTheme.typography.bodySmall,
+                color = textColor.copy(alpha = 0.65f),
+            )
+        }
+        if (!cue.captionOrLabel.isNullOrBlank()) {
+            Text(
+                text = cue.captionOrLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = textColor.copy(alpha = 0.75f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpoilerImageOverlay(
+    cue: ImageCue,
+    bookRoot: File,
+    onClose: () -> Unit,
+) {
+    val file = remember(cue.src, bookRoot) { ReadenPackageReader.resolveAssetFile(bookRoot, cue.src) }
+    val bmp = remember(file) {
+        if (file.isFile && !cue.src.endsWith(".svg", ignoreCase = true)) {
+            runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
+        } else {
+            null
+        }
+    }
+    var scale by remember(cue.src) { mutableFloatStateOf(1f) }
+    var offset by remember(cue.src) { mutableStateOf(Offset.Zero) }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color(0xFF1A1D24),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.displayCutout)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = cue.captionOrLabel ?: "Imagem",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = PinkActionBg,
+                    modifier = Modifier.clickable(onClick = onClose),
+                ) {
+                    Text(
+                        text = "Close",
+                        color = PinkActionFg,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
+
+            if (bmp != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .pointerInput(cue.src) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                                scale = nextScale
+                                offset = if (nextScale > 1f) offset + pan else Offset.Zero
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = cue.captionOrLabel,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offset.x,
+                                translationY = offset.y,
+                            ),
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Image not found: ${cue.src}",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun wrapAtlasHtml(svgMarkup: String): String = """

@@ -10,7 +10,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::manifest::Manifest;
 use crate::scene::Block;
-use crate::validator::{ValidationReport, validate_book};
+use crate::validator::{ValidationReport, extract_inline_asset_paths, validate_book};
 
 #[derive(Debug, Serialize)]
 pub struct InspectSummary {
@@ -94,8 +94,18 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
     }
     for scene in &report.scenes {
         for block in &scene.blocks {
-            if let Block::Audio { src, .. } = block {
-                entries.insert(src.clone());
+            match block {
+                Block::Audio { src, .. } => {
+                    entries.insert(src.clone());
+                }
+                Block::Text { text } => {
+                    for p in extract_inline_asset_paths(text) {
+                        if book_dir.join(&p).is_file() {
+                            entries.insert(p);
+                        }
+                    }
+                }
+                Block::MapUpdate { .. } => {}
             }
         }
     }

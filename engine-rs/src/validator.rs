@@ -523,6 +523,29 @@ fn validate_inline_tags(
                         validate_audio_ref(&args[0], &args[1], scene_id, book_dir, errors);
                     }
                 }
+                "img" | "spoilerimg" => {
+                    let src = args.first().map(String::as_str).unwrap_or("");
+                    if args.is_empty() || args.len() > 2 || src.is_empty() {
+                        errors.push(format!(
+                            "scene '{scene_id}': \\{macro_name} requires 1 or 2 arguments {{src}}[{{caption}}]"
+                        ));
+                    } else {
+                        let mut img_errors = Vec::new();
+                        check_asset_exists(
+                            book_dir,
+                            src,
+                            &format!("scene '{scene_id}' \\{macro_name}"),
+                            &mut img_errors,
+                        );
+                        if !img_errors.is_empty() {
+                            if manifest.compat_lenient {
+                                warnings.extend(img_errors);
+                            } else {
+                                errors.extend(img_errors);
+                            }
+                        }
+                    }
+                }
                 other => {
                     let msg = format!("scene '{scene_id}': unknown macro '\\{other}'");
                     if manifest.compat_lenient {
@@ -537,4 +560,60 @@ fn validate_inline_tags(
             i += 1;
         }
     }
+}
+
+pub fn extract_inline_asset_paths(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            if i + 1 < bytes.len() && matches!(bytes[i + 1], b'\\' | b'{' | b'}') {
+                i += 2;
+                continue;
+            }
+            let name_start = i + 1;
+            let mut name_end = name_start;
+            while name_end < bytes.len() && bytes[name_end].is_ascii_alphabetic() {
+                name_end += 1;
+            }
+            if name_end == name_start {
+                i += 1;
+                continue;
+            }
+            let macro_name = &text[name_start..name_end];
+            let mut cursor = name_end;
+            let mut first_arg: Option<String> = None;
+            while cursor < bytes.len() && bytes[cursor] == b'{' {
+                let mut depth = 1usize;
+                let arg_start = cursor + 1;
+                cursor += 1;
+                while cursor < bytes.len() && depth > 0 {
+                    if bytes[cursor] == b'\\' && cursor + 1 < bytes.len() {
+                        cursor += 2;
+                        continue;
+                    }
+                    if bytes[cursor] == b'{' {
+                        depth += 1;
+                    } else if bytes[cursor] == b'}' {
+                        depth -= 1;
+                    }
+                    cursor += 1;
+                }
+                if depth == 0 && first_arg.is_none() {
+                    first_arg = Some(text[arg_start..cursor - 1].trim().to_string());
+                }
+            }
+            if matches!(macro_name, "img" | "spoilerimg" | "audio")
+                && let Some(path) = first_arg
+                && !path.is_empty()
+            {
+                out.push(path);
+            }
+            i = cursor;
+        } else {
+            i += 1;
+        }
+    }
+    out
 }

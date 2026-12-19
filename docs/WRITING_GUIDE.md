@@ -32,6 +32,8 @@ Dentro da prosa, use macros determinísticas (removidas do texto exibido):
 - `\style{<id>}` — Aplica um estilo/tilemap de `manifest.styles` apenas na cena atual.
 - `\audio{<caminho>}{<modo>}` — Dispara áudio inline (`ambient`, `voice` ou `sfx`).
 - `\mapupdate{<entidade>}{<estado>}` — Atualiza um sprite/camada no `map_atlas`.
+- `\img{<caminho>}` (ou `\img{<caminho>}{<legenda>}`) — Exibe imagem inline redimensionada automaticamente.
+- `\spoilerimg{<caminho>}` (ou `\spoilerimg{<caminho>}{<rótulo>}`) — Exibe um botão discreto que abre a imagem em tela cheia com zoom/pan.
 
 **Escapamento:** `\\` para barra literal e `\{` / `\}` para chaves literais.
 **Compatibilidade:** com `"compat_lenient": true` no `manifest.json`, macros desconhecidas geram apenas aviso no validador e são ignoradas com segurança no leitor.

@@ -3,11 +3,18 @@ package com.readen.reader.data
 import com.readen.reader.model.AudioCue
 import com.readen.reader.model.AudioMode
 
+data class ImageCue(
+    val src: String,
+    val captionOrLabel: String? = null,
+    val isSpoiler: Boolean = false,
+)
+
 data class ParsedTextBlock(
     val cleanText: String,
     val styleId: String? = null,
     val mapUpdates: List<Pair<String, String>> = emptyList(),
     val audioCues: List<AudioCue> = emptyList(),
+    val images: List<ImageCue> = emptyList(),
 )
 
 object InlineTagParser {
@@ -17,6 +24,7 @@ object InlineTagParser {
         var styleId: String? = null
         val mapUpdates = mutableListOf<Pair<String, String>>()
         val audioCues = mutableListOf<AudioCue>()
+        val images = mutableListOf<ImageCue>()
 
         // 1. Parse prior @style(...), @map(...), @audio(...) syntax
         val afterAt = atTagRegex.replace(raw) { match ->
@@ -87,6 +95,15 @@ object InlineTagParser {
                     "audio" -> if (args.size >= 2 && args[0].isNotEmpty()) {
                         audioCues.add(AudioCue(src = args[0], transcript = null, mode = parseAudioMode(args[1])))
                     }
+                    "img", "spoilerimg" -> if (args.isNotEmpty() && args[0].isNotEmpty()) {
+                        images.add(
+                            ImageCue(
+                                src = args[0],
+                                captionOrLabel = args.getOrNull(1)?.takeIf { it.isNotEmpty() },
+                                isSpoiler = macroName == "spoilerimg",
+                            )
+                        )
+                    }
                     // Unknown macro: safe no-op (stripped from prose)
                 }
                 i = cursor
@@ -102,6 +119,7 @@ object InlineTagParser {
             styleId = styleId,
             mapUpdates = mapUpdates,
             audioCues = audioCues,
+            images = images,
         )
     }
 
