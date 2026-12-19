@@ -22,6 +22,8 @@ pub struct Manifest {
     pub styles: BTreeMap<String, NodeStyle>,
     #[serde(default)]
     pub tilemaps: BTreeMap<String, NodeStyle>,
+    #[serde(default)]
+    pub compat_lenient: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

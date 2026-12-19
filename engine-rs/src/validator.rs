@@ -243,6 +243,7 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
                         book_dir,
                         &manifest,
                         &mut report.errors,
+                        &mut report.warnings,
                     );
                 }
             }
@@ -344,13 +345,71 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
     report
 }
 
+fn validate_style_ref(id: &str, scene_id: &str, manifest: &Manifest, errors: &mut Vec<String>) {
+    if id.is_empty()
+        || (!manifest.styles.contains_key(id) && !manifest.tilemaps.contains_key(id))
+    {
+        errors.push(format!(
+            "scene '{scene_id}': style '{id}' references unknown style/tilemap"
+        ));
+    }
+}
+
+fn validate_map_ref(
+    entity_id: &str,
+    asset_state: &str,
+    scene_id: &str,
+    manifest: &Manifest,
+    errors: &mut Vec<String>,
+) {
+    match &manifest.map_atlas {
+        None => errors.push(format!(
+            "scene '{scene_id}': map update ({entity_id}, {asset_state}) requires manifest.map_atlas"
+        )),
+        Some(atlas) => match atlas.entities.get(entity_id) {
+            None => errors.push(format!(
+                "scene '{scene_id}': map update references unknown entity_id '{entity_id}'"
+            )),
+            Some(ent) => {
+                if !ent.states.contains_key(asset_state) {
+                    errors.push(format!(
+                        "scene '{scene_id}': map update references unknown asset_state '{asset_state}' on entity '{entity_id}'"
+                    ));
+                }
+            }
+        },
+    }
+}
+
+fn validate_audio_ref(
+    src: &str,
+    mode: &str,
+    scene_id: &str,
+    book_dir: &Path,
+    errors: &mut Vec<String>,
+) {
+    if !matches!(mode, "ambient" | "voice" | "sfx") {
+        errors.push(format!(
+            "scene '{scene_id}': audio invalid mode '{mode}' (expected ambient|voice|sfx)"
+        ));
+    }
+    check_asset_exists(
+        book_dir,
+        src,
+        &format!("scene '{scene_id}' inline audio"),
+        errors,
+    );
+}
+
 fn validate_inline_tags(
     text: &str,
     scene_id: &str,
     book_dir: &Path,
     manifest: &Manifest,
     errors: &mut Vec<String>,
+    warnings: &mut Vec<String>,
 ) {
+    // 1. Prior @style(...), @map(...), @audio(...) syntax
     let mut rest = text;
     while let Some(pos) = rest.find('@') {
         let after_at = &rest[pos + 1..];
@@ -358,8 +417,7 @@ fn validate_inline_tags(
             break;
         };
         let tag_name = &after_at[..open_paren];
-        let is_known_tag = matches!(tag_name, "style" | "map" | "audio");
-        if !is_known_tag {
+        if !matches!(tag_name, "style" | "map" | "audio") {
             rest = &after_at[open_paren + 1..];
             continue;
         }
@@ -372,40 +430,14 @@ fn validate_inline_tags(
         let parts: Vec<&str> = args_raw.split(',').map(str::trim).collect();
 
         match tag_name {
-            "style" => {
-                let id = parts.first().copied().unwrap_or("");
-                if id.is_empty()
-                    || (!manifest.styles.contains_key(id) && !manifest.tilemaps.contains_key(id))
-                {
-                    errors.push(format!(
-                        "scene '{scene_id}': @style({id}) references unknown style/tilemap"
-                    ));
-                }
-            }
+            "style" => validate_style_ref(parts.first().copied().unwrap_or(""), scene_id, manifest, errors),
             "map" => {
                 if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() {
                     errors.push(format!(
                         "scene '{scene_id}': @map({args_raw}) requires (entity_id, asset_state)"
                     ));
                 } else {
-                    let (entity_id, asset_state) = (parts[0], parts[1]);
-                    match &manifest.map_atlas {
-                        None => errors.push(format!(
-                            "scene '{scene_id}': @map({entity_id}, {asset_state}) requires manifest.map_atlas"
-                        )),
-                        Some(atlas) => match atlas.entities.get(entity_id) {
-                            None => errors.push(format!(
-                                "scene '{scene_id}': @map references unknown entity_id '{entity_id}'"
-                            )),
-                            Some(ent) => {
-                                if !ent.states.contains_key(asset_state) {
-                                    errors.push(format!(
-                                        "scene '{scene_id}': @map references unknown asset_state '{asset_state}' on entity '{entity_id}'"
-                                    ));
-                                }
-                            }
-                        },
-                    }
+                    validate_map_ref(parts[0], parts[1], scene_id, manifest, errors);
                 }
             }
             "audio" => {
@@ -414,23 +446,95 @@ fn validate_inline_tags(
                         "scene '{scene_id}': @audio({args_raw}) requires (src, mode)"
                     ));
                 } else {
-                    let (src, mode) = (parts[0], parts[1]);
-                    if !matches!(mode, "ambient" | "voice" | "sfx") {
-                        errors.push(format!(
-                            "scene '{scene_id}': @audio invalid mode '{mode}' (expected ambient|voice|sfx)"
-                        ));
-                    }
-                    check_asset_exists(
-                        book_dir,
-                        src,
-                        &format!("scene '{scene_id}' @audio tag"),
-                        errors,
-                    );
+                    validate_audio_ref(parts[0], parts[1], scene_id, book_dir, errors);
                 }
             }
             _ => {}
         }
 
         rest = &args_start[close_paren + 1..];
+    }
+
+    // 2. LaTeX-style \style{...}, \audio{...}{...}, \mapupdate{...}{...}
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            if i + 1 < bytes.len() && matches!(bytes[i + 1], b'\\' | b'{' | b'}') {
+                i += 2;
+                continue;
+            }
+            let name_start = i + 1;
+            let mut name_end = name_start;
+            while name_end < bytes.len() && bytes[name_end].is_ascii_alphabetic() {
+                name_end += 1;
+            }
+            if name_end == name_start {
+                i += 1;
+                continue;
+            }
+            let macro_name = &text[name_start..name_end];
+            let mut cursor = name_end;
+            let mut args: Vec<String> = Vec::new();
+            while cursor < bytes.len() && bytes[cursor] == b'{' {
+                let mut depth = 1usize;
+                let arg_start = cursor + 1;
+                cursor += 1;
+                while cursor < bytes.len() && depth > 0 {
+                    if bytes[cursor] == b'\\' && cursor + 1 < bytes.len() {
+                        cursor += 2;
+                        continue;
+                    }
+                    if bytes[cursor] == b'{' {
+                        depth += 1;
+                    } else if bytes[cursor] == b'}' {
+                        depth -= 1;
+                    }
+                    cursor += 1;
+                }
+                if depth == 0 {
+                    args.push(text[arg_start..cursor - 1].trim().to_string());
+                } else {
+                    errors.push(format!("scene '{scene_id}': unclosed \\{macro_name}{{...}}"));
+                    break;
+                }
+            }
+
+            match macro_name {
+                "style" => {
+                    let id = args.first().map(String::as_str).unwrap_or("");
+                    validate_style_ref(id, scene_id, manifest, errors);
+                }
+                "mapupdate" => {
+                    if args.len() != 2 || args[0].is_empty() || args[1].is_empty() {
+                        errors.push(format!(
+                            "scene '{scene_id}': \\mapupdate requires 2 arguments {{entity}}{{state}}"
+                        ));
+                    } else {
+                        validate_map_ref(&args[0], &args[1], scene_id, manifest, errors);
+                    }
+                }
+                "audio" => {
+                    if args.len() != 2 || args[0].is_empty() || args[1].is_empty() {
+                        errors.push(format!(
+                            "scene '{scene_id}': \\audio requires 2 arguments {{src}}{{mode}}"
+                        ));
+                    } else {
+                        validate_audio_ref(&args[0], &args[1], scene_id, book_dir, errors);
+                    }
+                }
+                other => {
+                    let msg = format!("scene '{scene_id}': unknown macro '\\{other}'");
+                    if manifest.compat_lenient {
+                        warnings.push(msg);
+                    } else {
+                        errors.push(msg);
+                    }
+                }
+            }
+            i = cursor;
+        } else {
+            i += 1;
+        }
     }
 }

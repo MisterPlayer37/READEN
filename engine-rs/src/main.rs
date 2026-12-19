@@ -413,4 +413,65 @@ mod tests {
         assert!(!bad.is_ok());
         assert!(bad.errors.iter().any(|e| e.contains("missing_style")));
     }
+
+    #[test]
+    fn latex_macros_validate_and_respect_compat_lenient() {
+        let tmp = TempDir::new("latex_macros");
+        let book_dir = tmp.path().join("book");
+        write_v02_book(&book_dir, "tower_alquimist", "tower_alquimist_destroyed");
+        fs::create_dir_all(book_dir.join("assets/theme")).unwrap();
+        fs::create_dir_all(book_dir.join("assets/audio")).unwrap();
+        fs::write(book_dir.join("assets/theme/t1.png"), b"PNG_DUMMY").unwrap();
+        fs::write(book_dir.join("assets/audio/sfx.wav"), b"WAV_DUMMY").unwrap();
+
+        let make_manifest = |lenient: bool| format!(
+            r##"{{
+  "format_version": "0.3",
+  "id": "macro-test",
+  "title": "Macro Test",
+  "author": "Tester",
+  "entry_scene": "a",
+  "scenes": ["scenes/a.json", "scenes/b.json"],
+  "compat_lenient": {lenient},
+  "styles": {{
+    "tile_map_1": {{
+      "tilemap": "assets/theme/t1.png",
+      "palette": {{ "background": "#FAF8F5" }},
+      "regions": {{ "bg": {{ "x": 0, "y": 0, "w": 64, "h": 64 }} }}
+    }}
+  }},
+  "map_atlas": {{
+    "base_svg": "assets/maps/atlas.svg",
+    "entities": {{
+      "tower_alquimist": {{
+        "x": 100,
+        "y": 50,
+        "states": {{
+          "intact": "assets/maps/intact.svg",
+          "tower_alquimist_destroyed": "assets/maps/destroyed.svg"
+        }}
+      }}
+    }}
+  }}
+}}"##
+        );
+
+        let scene_a = r#"{
+  "id": "a",
+  "title": "A",
+  "blocks": [{ "type": "text", "text": "\\style{tile_map_1} \\audio{assets/audio/sfx.wav}{sfx} \\mapupdate{tower_alquimist}{intact} \\futuremacro{x} Escaped \\\\{braces\\}." }],
+  "next": "b"
+}"#;
+        fs::write(book_dir.join("scenes/a.json"), scene_a).unwrap();
+
+        fs::write(book_dir.join("manifest.json"), make_manifest(false)).unwrap();
+        let strict = validate_book(&book_dir);
+        assert!(!strict.is_ok());
+        assert!(strict.errors.iter().any(|e| e.contains("futuremacro")));
+
+        fs::write(book_dir.join("manifest.json"), make_manifest(true)).unwrap();
+        let lenient = validate_book(&book_dir);
+        assert!(lenient.is_ok(), "expected lenient ok: {:?}", lenient.errors);
+        assert!(lenient.warnings.iter().any(|w| w.contains("futuremacro")));
+    }
 }

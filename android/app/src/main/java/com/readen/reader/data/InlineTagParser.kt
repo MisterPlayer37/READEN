@@ -11,14 +11,15 @@ data class ParsedTextBlock(
 )
 
 object InlineTagParser {
-    private val tagRegex = Regex("@(style|map|audio)\\(([^)]*)\\)")
+    private val atTagRegex = Regex("@(style|map|audio)\\(([^)]*)\\)")
 
     fun parse(raw: String): ParsedTextBlock {
         var styleId: String? = null
         val mapUpdates = mutableListOf<Pair<String, String>>()
         val audioCues = mutableListOf<AudioCue>()
 
-        val stripped = tagRegex.replace(raw) { match ->
+        // 1. Parse prior @style(...), @map(...), @audio(...) syntax
+        val afterAt = atTagRegex.replace(raw) { match ->
             val name = match.groupValues[1]
             val args = match.groupValues[2].split(',').map { it.trim() }
             when (name) {
@@ -27,23 +28,86 @@ object InlineTagParser {
                     mapUpdates.add(args[0] to args[1])
                 }
                 "audio" -> if (args.size >= 2 && args[0].isNotEmpty()) {
-                    val mode = when (args[1].lowercase()) {
-                        "ambient" -> AudioMode.AMBIENT
-                        "voice" -> AudioMode.VOICE
-                        else -> AudioMode.SFX
-                    }
-                    audioCues.add(AudioCue(src = args[0], transcript = null, mode = mode))
+                    audioCues.add(AudioCue(src = args[0], transcript = null, mode = parseAudioMode(args[1])))
                 }
             }
             ""
         }
 
-        val clean = stripped.replace(Regex(" {2,}"), " ").trim()
+        // 2. Parse LaTeX-style \style{...}, \audio{...}{...}, \mapupdate{...}{...} and strip unknown macros
+        val out = StringBuilder(afterAt.length)
+        var i = 0
+        while (i < afterAt.length) {
+            val ch = afterAt[i]
+            if (ch == '\\' && i + 1 < afterAt.length) {
+                val next = afterAt[i + 1]
+                if (next == '\\' || next == '{' || next == '}') {
+                    out.append(next)
+                    i += 2
+                    continue
+                }
+                val nameStart = i + 1
+                var nameEnd = nameStart
+                while (nameEnd < afterAt.length && afterAt[nameEnd].isLetter()) {
+                    nameEnd++
+                }
+                if (nameEnd == nameStart) {
+                    out.append(ch)
+                    i++
+                    continue
+                }
+                val macroName = afterAt.substring(nameStart, nameEnd)
+                var cursor = nameEnd
+                val args = mutableListOf<String>()
+                while (cursor < afterAt.length && afterAt[cursor] == '{') {
+                    var depth = 1
+                    val argStart = cursor + 1
+                    cursor++
+                    while (cursor < afterAt.length && depth > 0) {
+                        if (afterAt[cursor] == '\\' && cursor + 1 < afterAt.length) {
+                            cursor += 2
+                            continue
+                        }
+                        if (afterAt[cursor] == '{') depth++
+                        else if (afterAt[cursor] == '}') depth--
+                        cursor++
+                    }
+                    if (depth == 0) {
+                        args.add(afterAt.substring(argStart, cursor - 1).trim())
+                    } else {
+                        break
+                    }
+                }
+
+                when (macroName) {
+                    "style" -> if (args.isNotEmpty() && args[0].isNotEmpty()) styleId = args[0]
+                    "mapupdate" -> if (args.size >= 2 && args[0].isNotEmpty() && args[1].isNotEmpty()) {
+                        mapUpdates.add(args[0] to args[1])
+                    }
+                    "audio" -> if (args.size >= 2 && args[0].isNotEmpty()) {
+                        audioCues.add(AudioCue(src = args[0], transcript = null, mode = parseAudioMode(args[1])))
+                    }
+                    // Unknown macro: safe no-op (stripped from prose)
+                }
+                i = cursor
+            } else {
+                out.append(ch)
+                i++
+            }
+        }
+
+        val clean = out.toString().replace(Regex(" {2,}"), " ").trim()
         return ParsedTextBlock(
             cleanText = clean,
             styleId = styleId,
             mapUpdates = mapUpdates,
             audioCues = audioCues,
         )
+    }
+
+    private fun parseAudioMode(raw: String): AudioMode = when (raw.lowercase()) {
+        "ambient" -> AudioMode.AMBIENT
+        "voice" -> AudioMode.VOICE
+        else -> AudioMode.SFX
     }
 }
