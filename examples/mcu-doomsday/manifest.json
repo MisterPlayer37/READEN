@@ -1,0 +1,38 @@
+{
+  "format_version": "0.3",
+  "id": "mcu-doomsday-stress",
+  "title": "MCU: Caminho para Doomsday",
+  "author": "READEN Stress Test",
+  "entry_scene": "cover",
+  "scenes": [
+    "scenes/cover.json",
+    "scenes/iron_man.json",
+    "scenes/hulk.json",
+    "scenes/iron_man_2.json",
+    "scenes/avengers.json",
+    "scenes/endgame.json",
+    "scenes/doomsday.json",
+    "scenes/daredevil.json",
+    "scenes/jessica_jones.json",
+    "scenes/defenders.json",
+    "scenes/punisher.json",
+    "scenes/wandavision.json",
+    "scenes/agatha.json",
+    "scenes/visionquest.json",
+    "scenes/loki.json"
+  ],
+  "assets": null,
+  "map_atlas": null,
+  "theme": null,
+  "theme_file": null,
+  "styles": {},
+  "tilemaps": {},
+  "compat_lenient": true,
+  "cover": {
+    "title": "MCU: Caminho para Doomsday",
+    "subtitle": "Mapa de Leitura Ramificado (Stress Test)",
+    "author": "READEN",
+    "image": null,
+    "style": "night"
+  }
+}

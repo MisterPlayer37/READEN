@@ -1,0 +1,18 @@
+{
+  "id": "visionquest",
+  "title": "Vision Quest (Série)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{high_contrast} O Visão Branco busca propósito e memórias reconstruídas antes da convergência final em Doomsday."
+    }
+  ],
+  "next": "doomsday",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

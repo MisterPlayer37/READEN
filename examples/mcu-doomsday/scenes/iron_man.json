@@ -1,0 +1,18 @@
+{
+  "id": "iron_man",
+  "title": "Homem de Ferro (2008)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{paper} Tony Stark constrói a armadura Mark I para escapar do cativeiro e revela ao mundo sua identidade como Homem de Ferro. O ponto de partida da linha principal."
+    }
+  ],
+  "next": "hulk",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

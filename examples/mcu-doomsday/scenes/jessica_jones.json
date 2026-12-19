@@ -1,0 +1,18 @@
+{
+  "id": "jessica_jones",
+  "title": "Jessica Jones (Série)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{paper} A investigadora particular enfrenta traumas do passado e o controle mental de Kilgrave pelas ruas sombrias de Nova York."
+    }
+  ],
+  "next": "defenders",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

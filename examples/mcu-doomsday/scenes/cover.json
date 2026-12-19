@@ -1,0 +1,22 @@
+{
+  "id": "cover",
+  "title": "MCU: Caminho para Doomsday",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{night} Mapa de Leitura Ramificado (Stress Test)"
+    },
+    {
+      "type": "text",
+      "text": "Por READEN"
+    }
+  ],
+  "next": "iron_man",
+  "branches": [],
+  "page_style": "cover",
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": true
+}

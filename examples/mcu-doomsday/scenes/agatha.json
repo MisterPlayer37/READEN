@@ -1,0 +1,18 @@
+{
+  "id": "agatha",
+  "title": "Agatha Desde Sempre (Série)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{night} Agatha Harkness percorre o Caminho das Bruxas em busca de poder mágico, aproximando o lado místico da crise iminente."
+    }
+  ],
+  "next": "doomsday",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

@@ -1,0 +1,26 @@
+{
+  "id": "daredevil",
+  "title": "Demolidor (Série)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{night} Matt Murdock atua em Hell's Kitchen enfrentando o Rei do Crime entre os escombros da Batalha de Nova York."
+    }
+  ],
+  "next": "jessica_jones",
+  "branches": [
+    {
+      "label": "Spin-off: Justiceiro",
+      "target": "punisher",
+      "slot": "bottom",
+      "require_flags": [],
+      "time_gate": null
+    }
+  ],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

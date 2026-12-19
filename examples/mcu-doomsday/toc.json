@@ -1,0 +1,93 @@
+{
+  "entries": [
+    {
+      "id": "iron_man",
+      "title": "Homem de Ferro (2008)",
+      "order": 0,
+      "kind": "trunk"
+    },
+    {
+      "id": "hulk",
+      "title": "O Incrível Hulk (2008)",
+      "order": 0,
+      "kind": "trunk"
+    },
+    {
+      "id": "iron_man_2",
+      "title": "Homem de Ferro 2 (2010)",
+      "order": 0,
+      "kind": "trunk"
+    },
+    {
+      "id": "avengers",
+      "title": "Os Vingadores (2012)",
+      "order": 0,
+      "kind": "trunk"
+    },
+    {
+      "id": "endgame",
+      "title": "Vingadores: Ultimato (2019)",
+      "order": 0,
+      "kind": "trunk"
+    },
+    {
+      "id": "doomsday",
+      "title": "Vingadores: Doomsday",
+      "order": 0,
+      "kind": "terminal"
+    },
+    {
+      "id": "daredevil",
+      "title": "Demolidor (Série)",
+      "order": 1,
+      "kind": "branch"
+    },
+    {
+      "id": "jessica_jones",
+      "title": "Jessica Jones (Série)",
+      "order": 1,
+      "kind": "branch"
+    },
+    {
+      "id": "defenders",
+      "title": "Os Defensores (Série)",
+      "order": 1,
+      "kind": "convergent",
+      "return_target": "avengers"
+    },
+    {
+      "id": "wandavision",
+      "title": "WandaVision (Série)",
+      "order": 1,
+      "kind": "branch"
+    },
+    {
+      "id": "agatha",
+      "title": "Agatha Desde Sempre (Série)",
+      "order": 1,
+      "kind": "convergent",
+      "return_target": "doomsday"
+    },
+    {
+      "id": "loki",
+      "title": "Loki (Série)",
+      "order": 1,
+      "kind": "convergent",
+      "return_target": "doomsday"
+    },
+    {
+      "id": "punisher",
+      "title": "O Justiceiro (Série)",
+      "order": 2,
+      "kind": "convergent",
+      "return_target": "defenders"
+    },
+    {
+      "id": "visionquest",
+      "title": "Vision Quest (Série)",
+      "order": 2,
+      "kind": "convergent",
+      "return_target": "doomsday"
+    }
+  ]
+}

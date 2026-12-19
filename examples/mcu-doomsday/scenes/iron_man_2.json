@@ -1,0 +1,26 @@
+{
+  "id": "iron_man_2",
+  "title": "Homem de Ferro 2 (2010)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{paper} A pressão governamental sobre a tecnologia Stark cresce enquanto Ivan Vanko ataca e a S.H.I.E.L.D. monitora novos heróis nas ruas."
+    }
+  ],
+  "next": "avengers",
+  "branches": [
+    {
+      "label": "Série Urbana: Demolidor",
+      "target": "daredevil",
+      "slot": "top",
+      "require_flags": [],
+      "time_gate": null
+    }
+  ],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

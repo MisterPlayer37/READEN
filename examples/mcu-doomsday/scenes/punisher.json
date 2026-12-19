@@ -1,0 +1,18 @@
+{
+  "id": "punisher",
+  "title": "O Justiceiro (Série)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{high_contrast} Frank Castle conduz sua própria campanha implacável contra conspirações militares antes de cruzar novamente o caminho dos Defensores."
+    }
+  ],
+  "next": "defenders",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

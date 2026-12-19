@@ -1,0 +1,33 @@
+{
+  "id": "endgame",
+  "title": "Vingadores: Ultimato (2019)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{high_contrast} Após o salto no tempo e o sacrifício final contra Thanos, o multiverso e a magia caótica passam a ameaçar a estabilidade da realidade."
+    }
+  ],
+  "next": "doomsday",
+  "branches": [
+    {
+      "label": "Pós-Estalo: WandaVision",
+      "target": "wandavision",
+      "slot": "top",
+      "require_flags": [],
+      "time_gate": null
+    },
+    {
+      "label": "Multiverso: Loki",
+      "target": "loki",
+      "slot": "bottom",
+      "require_flags": [],
+      "time_gate": null
+    }
+  ],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

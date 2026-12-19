@@ -1,0 +1,18 @@
+{
+  "id": "hulk",
+  "title": "O Incrível Hulk (2008)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{high_contrast} Bruce Banner foge dos militares enquanto busca uma cura para a radiação gama, culminando no confronto contra o Abominável."
+    }
+  ],
+  "next": "iron_man_2",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

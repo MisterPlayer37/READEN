@@ -1,0 +1,18 @@
+{
+  "id": "defenders",
+  "title": "Os Defensores (Série)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{high_contrast} Os vigilantes urbanos unem forças contra o Tentáculo antes de retornarem ao eixo principal dos acontecimentos."
+    }
+  ],
+  "next": "avengers",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

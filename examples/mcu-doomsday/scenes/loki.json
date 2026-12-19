@@ -1,0 +1,18 @@
+{
+  "id": "loki",
+  "title": "Loki (Série)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{night} Fora do tempo na AVT, Loki assume o trono das linhas temporais para sustentar o multiverso vivo até a chegada de Doomsday."
+    }
+  ],
+  "next": "doomsday",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}

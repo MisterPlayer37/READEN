@@ -1,0 +1,18 @@
+{
+  "id": "avengers",
+  "title": "Os Vingadores (2012)",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{night} Os heróis se reúnem em Nova York para deter a invasão Chitauri liderada por Loki, consolidando a iniciativa Vingadores."
+    }
+  ],
+  "next": "endgame",
+  "branches": [],
+  "page_style": null,
+  "map_update": null,
+  "set_flags": [],
+  "choices": [],
+  "is_ending": null,
+  "is_cover": null
+}
