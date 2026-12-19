@@ -414,10 +414,6 @@ fun ReaderScreen(
                         showMenu = false
                         showOnboarding = true
                     },
-                    onReturnToTrunk = {
-                        showMenu = false
-                        onReturnToTrunk()
-                    },
                     onExitBook = {
                         showMenu = false
                         onExitBook()
@@ -440,7 +436,6 @@ private fun ReaderMenuSheet(
     onOpenToc: () -> Unit,
     onImportClick: () -> Unit,
     onReplayTutorial: () -> Unit,
-    onReturnToTrunk: () -> Unit,
     onExitBook: () -> Unit,
 ) {
     Column(
@@ -606,16 +601,7 @@ private fun ReaderMenuSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (book != null && state != null && state.branchStack.isNotEmpty()) {
-            OutlinedButton(
-                onClick = onReturnToTrunk,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("↩ Voltar ao tronco")
-            }
-        }
-
-        if (book != null) {
+            if (book != null) {
                 Button(
                     onClick = onOpenToc,
                     modifier = Modifier.weight(1f),
@@ -637,15 +623,6 @@ private fun ReaderMenuSheet(
                 modifier = Modifier.weight(1f),
             ) {
                 Text("Import")
-            }
-        }
-
-        if (book != null && state != null && state.branchStack.isNotEmpty()) {
-            OutlinedButton(
-                onClick = onReturnToTrunk,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("↩ Voltar ao tronco")
             }
         }
 
@@ -1037,7 +1014,7 @@ private fun NodeReaderBody(
                 }
             }
         }
-        if (state.branchStack.isNotEmpty() && bottomBranches.isEmpty()) {
+        if (state.branchStack.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = palette.accent.copy(alpha = 0.16f),
@@ -1045,7 +1022,10 @@ private fun NodeReaderBody(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(14.dp)
+                    .padding(
+                        start = 14.dp,
+                        bottom = if (bottomBranches.isNotEmpty()) 54.dp else 14.dp,
+                    )
                     .onGloballyPositioned { branchBounds["return_trunk"] = it.boundsInRoot() }
                     .clickable(onClick = onReturnToTrunk),
             ) {

@@ -142,6 +142,22 @@
         android:orientation="horizontal"
         android:visibility="gone" />
 
+    <!-- Discreet corner return-to-trunk chip -->
+    <TextView
+        android:id="@+id/btnReturnTrunk"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="14dp"
+        android:paddingLeft="12dp"
+        android:paddingTop="6dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="6dp"
+        android:text="↩ Voltar ao tronco"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <!-- 5-step first-launch spotlight onboarding overlay -->
     <FrameLayout
         android:id="@+id/onboardingOverlay"

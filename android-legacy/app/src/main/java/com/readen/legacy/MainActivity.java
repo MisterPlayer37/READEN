@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
     private Button btnRestart;
     private FrameLayout topBranchZone;
     private LinearLayout bottomBranchZone;
+    private TextView btnReturnTrunk;
 
     private FrameLayout onboardingOverlay;
     private SpotlightView spotlightView;
@@ -141,6 +142,16 @@ public class MainActivity extends Activity {
         btnRestart = (Button) findViewById(R.id.btnRestart);
         topBranchZone = (FrameLayout) findViewById(R.id.topBranchZone);
         bottomBranchZone = (LinearLayout) findViewById(R.id.bottomBranchZone);
+        btnReturnTrunk = (TextView) findViewById(R.id.btnReturnTrunk);
+        btnReturnTrunk.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (currentState != null && !currentState.branchStack.isEmpty()) {
+                    String origin = currentState.branchStack.remove(currentState.branchStack.size() - 1);
+                    enterScene(origin, currentState, true);
+                }
+            }
+        });
 
         onboardingOverlay = (FrameLayout) findViewById(R.id.onboardingOverlay);
         spotlightView = (SpotlightView) findViewById(R.id.spotlightView);
@@ -454,6 +465,23 @@ public class MainActivity extends Activity {
                 state.historyStack.add(scene.id);
             }
         }
+        boolean isTrunkNode = scene.isCover || "cover".equals(scene.id);
+        if (!isTrunkNode && currentBook.toc != null) {
+            for (ReadenModels.TocEntry te : currentBook.toc) {
+                if (scene.id.equals(te.id) && te.order == 0) {
+                    isTrunkNode = true;
+                    break;
+                }
+            }
+        }
+        if (isTrunkNode) {
+            state.branchStack.clear();
+        } else {
+            int idx = state.branchStack.indexOf(scene.id);
+            if (idx >= 0) {
+                state.branchStack = new ArrayList<String>(state.branchStack.subList(0, idx));
+            }
+        }
         state.currentSceneId = scene.id;
         state.visitedScenes.add(scene.id);
         state.flags.addAll(scene.setFlags);
@@ -736,6 +764,21 @@ public class MainActivity extends Activity {
         }
 
         renderBranchZones(scene, nodeStyle, theme);
+        if (currentState != null && !currentState.branchStack.isEmpty()) {
+            GradientDrawable chipBg = new GradientDrawable();
+            chipBg.setColor(Color.argb(40, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
+            chipBg.setStroke(dp(1), Color.argb(128, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
+            chipBg.setCornerRadius(dp(16));
+            btnReturnTrunk.setBackground(chipBg);
+            btnReturnTrunk.setTextColor(accentColor);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) btnReturnTrunk.getLayoutParams();
+            lp.bottomMargin = bottomBranchZone.getVisibility() == View.VISIBLE ? dp(54) : dp(14);
+            btnReturnTrunk.setLayoutParams(lp);
+            btnReturnTrunk.setVisibility(View.VISIBLE);
+            protectedViews.add(btnReturnTrunk);
+        } else {
+            btnReturnTrunk.setVisibility(View.GONE);
+        }
     }
 
     private void renderBranchZones(
@@ -1210,22 +1253,6 @@ public class MainActivity extends Activity {
                     }
                 })
                 .create();
-
-        if (currentBook != null && currentState != null && !currentState.branchStack.isEmpty()) {
-            Button btnTrunk = new Button(this);
-            btnTrunk.setText("↩ Voltar ao tronco");
-            btnTrunk.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    dialog.dismiss();
-                    if (!currentState.branchStack.isEmpty()) {
-                        String origin = currentState.branchStack.remove(currentState.branchStack.size() - 1);
-                        enterScene(origin, currentState, true);
-                    }
-                }
-            });
-            panel.addView(btnTrunk);
-        }
 
         if (currentBook != null) {
             Button btnToc = new Button(this);

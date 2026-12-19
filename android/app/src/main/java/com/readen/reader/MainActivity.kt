@@ -117,9 +117,19 @@ class MainActivity : ComponentActivity() {
                         current.historyStack
                     }
 
+                    val isTrunkNode = scene.isCover || scene.id == "cover" ||
+                        loaded.toc.any { it.id == scene.id && it.order == 0 }
+                    val syncedBranchStack = when {
+                        isTrunkNode -> emptyList()
+                        current.branchStack.contains(scene.id) ->
+                            current.branchStack.take(current.branchStack.indexOf(scene.id))
+                        else -> current.branchStack
+                    }
+
                     val updated = current.copy(
                         currentSceneId = scene.id,
                         historyStack = nextHistory,
+                        branchStack = syncedBranchStack,
                         visitedScenes = current.visitedScenes + scene.id,
                         flags = current.flags + scene.setFlags,
                         entityStates = nextEntityStates,
