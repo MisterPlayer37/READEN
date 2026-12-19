@@ -29,6 +29,7 @@ pub struct ValidationReport {
     pub manifest: Option<Manifest>,
     pub scenes: Vec<Scene>,
     pub theme_tilemap_src: Option<String>,
+    pub theme_font_file: Option<String>,
 }
 
 impl ValidationReport {
@@ -47,6 +48,35 @@ pub fn is_safe_relative_path(raw: &str) -> bool {
     }
     path.components()
         .all(|c| !matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+}
+
+fn check_font_file(
+    book_dir: &Path,
+    rel_path: &str,
+    context: &str,
+    lenient: bool,
+    errors: &mut Vec<String>,
+    warnings: &mut Vec<String>,
+) {
+    let lower = rel_path.to_ascii_lowercase();
+    if !lower.ends_with(".ttf") && !lower.ends_with(".otf") {
+        let msg = format!("{context}: font_file '{rel_path}' must be .ttf or .otf");
+        if lenient {
+            warnings.push(msg);
+        } else {
+            errors.push(msg);
+        }
+        return;
+    }
+    let mut font_errs = Vec::new();
+    check_asset_exists(book_dir, rel_path, context, &mut font_errs);
+    if !font_errs.is_empty() {
+        if lenient {
+            warnings.extend(font_errs);
+        } else {
+            errors.extend(font_errs);
+        }
+    }
 }
 
 fn check_asset_exists(book_dir: &Path, rel_path: &str, context: &str, errors: &mut Vec<String>) {
@@ -119,6 +149,17 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
                         .errors
                         .push(format!("{theme_rel}: invalid theme JSON ({e})")),
                     Ok(theme) => {
+                        if let Some(ff) = &theme.font_file {
+                            check_font_file(
+                                book_dir,
+                                ff,
+                                &format!("{theme_rel} font_file"),
+                                manifest.compat_lenient,
+                                &mut report.errors,
+                                &mut report.warnings,
+                            );
+                            report.theme_font_file = Some(ff.clone());
+                        }
                         if let Some(tm) = &theme.tilemap {
                             check_asset_exists(
                                 book_dir,
@@ -161,7 +202,30 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
         }
     }
 
+    if let Some(theme) = &manifest.theme
+        && let Some(ff) = &theme.font_file
+    {
+        check_font_file(
+            book_dir,
+            ff,
+            "manifest.theme.font_file",
+            manifest.compat_lenient,
+            &mut report.errors,
+            &mut report.warnings,
+        );
+    }
+
     for (style_id, style) in manifest.styles.iter().chain(manifest.tilemaps.iter()) {
+        if let Some(ff) = &style.font_file {
+            check_font_file(
+                book_dir,
+                ff,
+                &format!("manifest.styles.{style_id}.font_file"),
+                manifest.compat_lenient,
+                &mut report.errors,
+                &mut report.warnings,
+            );
+        }
         if let Some(tm_path) = &style.tilemap {
             check_asset_exists(
                 book_dir,

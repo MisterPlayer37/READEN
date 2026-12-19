@@ -54,3 +54,4 @@ cargo run -- pack ../templates/starter-book ../dist/meu-livro.readen
 ## 4. Fluxo Assistido por IA e Formato Avançado (`scenes/*.json`)
 - Para dividir rascunhos longos com IA preservando a prosa intacta, veja [`templates/authoring-pipeline.md`](../templates/authoring-pipeline.md).
 - O formato em pasta (`manifest.json` + `scenes/*.json` + `assets/`) é gerado automaticamente pelo `build-md` e pode ser editado diretamente para casos avançados (ex.: múltiplos blocos de áudio com `transcript` ou `time_gate`).
+- **Fontes customizadas (`font_file`):** temas podem embutir fontes `.ttf`/`.otf` em `assets/fonts/`. Prefira clones métricos open-source (ex.: `Arimo`/`Liberation Sans`, `Tinos`/`Liberation Serif`) em vez de fontes proprietárias. Leitores sempre podem desativar `"Usar fonte do livro"` no menu.

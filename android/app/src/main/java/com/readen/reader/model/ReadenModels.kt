@@ -16,6 +16,7 @@ data class Manifest(
 
 data class NodeStyle(
     val tilemap: String? = null,
+    val fontFile: String? = null,
     val palette: Map<String, String> = emptyMap(),
     val regions: Map<String, TileRect> = emptyMap(),
 )
@@ -41,6 +42,7 @@ data class BookTheme(
     val palette: Map<String, String> = emptyMap(),
     val fallbackStyle: String? = null,
     val fontFamily: String? = null,
+    val fontFile: String? = null,
     val tilemap: ThemeTilemap? = null,
 )
 

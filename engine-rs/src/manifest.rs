@@ -46,6 +46,8 @@ pub struct NodeStyle {
     #[serde(default)]
     pub tilemap: Option<String>,
     #[serde(default)]
+    pub font_file: Option<String>,
+    #[serde(default)]
     pub palette: BTreeMap<String, String>,
     #[serde(default)]
     pub regions: BTreeMap<String, TileRect>,
@@ -83,6 +85,8 @@ pub struct Theme {
     pub fallback_style: Option<String>,
     #[serde(default)]
     pub font_family: Option<String>,
+    #[serde(default)]
+    pub font_file: Option<String>,
     #[serde(default)]
     pub tilemap: Option<TilemapSpec>,
 }

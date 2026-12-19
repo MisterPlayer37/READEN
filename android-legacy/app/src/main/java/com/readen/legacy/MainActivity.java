@@ -628,12 +628,27 @@ public class MainActivity extends Activity {
             imgBgTile.setVisibility(View.GONE);
         }
 
-        String effectiveFont = ("sans".equals(prefs.fontFamily) && theme != null && theme.fontFamily != null)
+        String effectiveFont = (prefs.useBookFont && "sans".equals(prefs.fontFamily) && theme != null && theme.fontFamily != null)
                 ? theme.fontFamily
                 : prefs.fontFamily;
         Typeface tf = Typeface.SANS_SERIF;
         if ("serif".equals(effectiveFont)) tf = Typeface.SERIF;
         else if ("mono".equals(effectiveFont)) tf = Typeface.MONOSPACE;
+
+        if (prefs.useBookFont) {
+            String fontPath = (nodeStyle != null && nodeStyle.fontFile != null)
+                    ? nodeStyle.fontFile
+                    : (theme != null ? theme.fontFile : null);
+            if (fontPath != null) {
+                File ff = ReadenPackageReader.resolveAssetFile(currentBook.rootDir, fontPath);
+                if (ff.isFile()) {
+                    try {
+                        tf = Typeface.createFromFile(ff);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
 
         boolean isCoverPage = scene.isCover || "cover".equals(scene.id);
         emptyContainer.setVisibility(View.GONE);
@@ -1102,6 +1117,19 @@ public class MainActivity extends Activity {
             spacingRow.addView(b);
         }
         panel.addView(spacingRow);
+
+        CheckBox chkBookFont = new CheckBox(this);
+        chkBookFont.setText("Usar fonte do livro");
+        chkBookFont.setChecked(prefs.useBookFont);
+        chkBookFont.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.useBookFont = isChecked;
+                stateStore.savePrefs(prefs);
+                renderCurrentScene();
+            }
+        });
+        panel.addView(chkBookFont);
 
         CheckBox chkFocus = new CheckBox(this);
         chkFocus.setText("Foco por parágrafo");

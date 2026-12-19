@@ -30,6 +30,7 @@ A READEN v0.2 book can define an external two-file theme (`theme.json` + a `tile
 - `id` (`string`, required): Theme identifier.
 - `palette` (`object`, required): Hex color tokens (`background`, `text`, `accent`, optional `surface`, `border`).
 - `font_family` (`string`, optional): Default font (`"sans" | "serif" | "mono"`).
+- `font_file` (`string`, optional): Relative path to a `.ttf` or `.otf` font inside `assets/fonts/` (e.g. `assets/fonts/Tinos-Regular.ttf`). Prefer open-source metric clones (`Arimo`, `Tinos`, `Liberation`) over proprietary fonts. Readers may override this in settings.
 - `fallback_style` (`string`, optional): Fallback style identifier when a scene's `page_style` is not overridden by the theme.
 - `tilemap` (`object`, optional):
   - `src` (`string`, required): Relative path to the tilemap image (e.g., PNG).

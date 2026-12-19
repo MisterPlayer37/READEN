@@ -874,4 +874,71 @@ Retorno.
         assert!(mermaid.contains("b1 -. retorno .-> c2"));
         assert!(mermaid.contains("c2[[\"Cap 2\"]]"));
     }
+
+    #[test]
+    fn theme_font_file_validates_extension_and_existence() {
+        let tmp = TempDir::new("font_file");
+        let book_dir = tmp.path().join("book");
+        fs::create_dir_all(book_dir.join("scenes")).unwrap();
+        fs::create_dir_all(book_dir.join("assets/fonts")).unwrap();
+        fs::write(book_dir.join("assets/fonts/Tinos-Regular.ttf"), b"TTF_DUMMY").unwrap();
+        fs::write(
+            book_dir.join("scenes/a.json"),
+            r#"{ "id": "a", "title": "A", "blocks": [{ "type": "text", "text": "Hi" }], "is_ending": true }"#,
+        )
+        .unwrap();
+
+        let make_manifest = |ff: &str, lenient: bool| {
+            format!(
+                r##"{{
+  "format_version": "0.3",
+  "id": "font-test",
+  "title": "Font Test",
+  "author": "Tester",
+  "entry_scene": "a",
+  "compat_lenient": {lenient},
+  "scenes": ["scenes/a.json"],
+  "theme": {{
+    "id": "custom",
+    "palette": {{ "background": "#FAF8F5" }},
+    "font_file": "{ff}"
+  }}
+}}"##
+            )
+        };
+
+        fs::write(
+            book_dir.join("manifest.json"),
+            make_manifest("assets/fonts/Tinos-Regular.ttf", false),
+        )
+        .unwrap();
+        let ok = validate_book(&book_dir);
+        assert!(ok.is_ok(), "expected valid font_file ok: {:?}", ok.errors);
+
+        fs::write(
+            book_dir.join("manifest.json"),
+            make_manifest("assets/fonts/bad.woff2", false),
+        )
+        .unwrap();
+        let bad_ext = validate_book(&book_dir);
+        assert!(!bad_ext.is_ok());
+        assert!(bad_ext.errors.iter().any(|e| e.contains("must be .ttf or .otf")));
+
+        fs::write(
+            book_dir.join("manifest.json"),
+            make_manifest("assets/fonts/missing.otf", false),
+        )
+        .unwrap();
+        let strict_missing = validate_book(&book_dir);
+        assert!(!strict_missing.is_ok());
+
+        fs::write(
+            book_dir.join("manifest.json"),
+            make_manifest("assets/fonts/missing.otf", true),
+        )
+        .unwrap();
+        let lenient_missing = validate_book(&book_dir);
+        assert!(lenient_missing.is_ok());
+        assert!(lenient_missing.warnings.iter().any(|w| w.contains("missing.otf")));
+    }
 }

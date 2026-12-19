@@ -11,6 +11,7 @@ data class ReaderPrefs(
     val lineSpacingMult: Float = 1.45f,
     val justifyText: Boolean = false,
     val focusMode: Boolean = false,
+    val useBookFont: Boolean = true,
     val showAudioBlocks: Boolean = true,
     val showTranscripts: Boolean = false,
     val hasSeenOnboarding: Boolean = false,
@@ -44,6 +45,7 @@ class ReaderStateStore(context: Context) {
         lineSpacingMult = prefs.getFloat("pref_line_spacing", 1.45f).coerceIn(1.1f, 2.0f),
         justifyText = prefs.getBoolean("pref_justify", false),
         focusMode = prefs.getBoolean("pref_focus_mode", false),
+        useBookFont = prefs.getBoolean("pref_use_book_font", true),
         showAudioBlocks = prefs.getBoolean("pref_show_audio", true),
         showTranscripts = prefs.getBoolean("pref_show_transcripts", false),
         hasSeenOnboarding = prefs.getBoolean("pref_has_seen_onboarding", false),
@@ -56,6 +58,7 @@ class ReaderStateStore(context: Context) {
             .putFloat("pref_line_spacing", readerPrefs.lineSpacingMult.coerceIn(1.1f, 2.0f))
             .putBoolean("pref_justify", readerPrefs.justifyText)
             .putBoolean("pref_focus_mode", readerPrefs.focusMode)
+            .putBoolean("pref_use_book_font", readerPrefs.useBookFont)
             .putBoolean("pref_show_audio", readerPrefs.showAudioBlocks)
             .putBoolean("pref_show_transcripts", readerPrefs.showTranscripts)
             .putBoolean("pref_has_seen_onboarding", readerPrefs.hasSeenOnboarding)

@@ -321,6 +321,7 @@ public final class ReadenPackageReader {
         theme.id = t.getString("id");
         theme.fallbackStyle = optStringOrNull(t, "fallback_style");
         theme.fontFamily = optStringOrNull(t, "font_family");
+        theme.fontFile = optStringOrNull(t, "font_file");
         JSONObject paletteObj = t.optJSONObject("palette");
         if (paletteObj != null) {
             Iterator<String> keys = paletteObj.keys();
@@ -349,6 +350,7 @@ public final class ReadenPackageReader {
             JSONObject sObj = obj.getJSONObject(styleId);
             ReadenModels.NodeStyle ns = new ReadenModels.NodeStyle();
             ns.tilemap = optStringOrNull(sObj, "tilemap");
+            ns.fontFile = optStringOrNull(sObj, "font_file");
             JSONObject paletteObj = sObj.optJSONObject("palette");
             if (paletteObj != null) {
                 Iterator<String> pKeys = paletteObj.keys();

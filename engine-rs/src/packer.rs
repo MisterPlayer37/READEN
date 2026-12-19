@@ -89,9 +89,25 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
     if let Some(tilemap_src) = &report.theme_tilemap_src {
         entries.insert(tilemap_src.clone());
     }
+    if let Some(font_file) = &report.theme_font_file
+        && book_dir.join(font_file).is_file()
+    {
+        entries.insert(font_file.clone());
+    }
+    if let Some(theme) = &manifest.theme
+        && let Some(ff) = &theme.font_file
+        && book_dir.join(ff).is_file()
+    {
+        entries.insert(ff.clone());
+    }
     for style in manifest.styles.values().chain(manifest.tilemaps.values()) {
         if let Some(tm) = &style.tilemap {
             entries.insert(tm.clone());
+        }
+        if let Some(ff) = &style.font_file
+            && book_dir.join(ff).is_file()
+        {
+            entries.insert(ff.clone());
         }
     }
     if let Some(cover) = &manifest.cover

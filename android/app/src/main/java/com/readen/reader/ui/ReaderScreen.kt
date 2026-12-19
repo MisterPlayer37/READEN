@@ -3,6 +3,7 @@ package com.readen.reader.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.graphics.Typeface as AndroidTypeface
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
@@ -528,6 +529,21 @@ private fun ReaderMenuSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
+                text = "Usar fonte do livro",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Switch(
+                checked = prefs.useBookFont,
+                onCheckedChange = { onUpdatePrefs(prefs.copy(useBookFont = it)) },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
                 text = "Foco por parágrafo",
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -724,8 +740,24 @@ private fun NodeReaderBody(
     }
 
     val cutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
-    val fontFamily = remember(prefs.fontFamily, book.manifest.theme?.fontFamily) {
-        val effective = if (prefs.fontFamily == "sans" && book.manifest.theme?.fontFamily != null) {
+    val customFontPath = remember(scene.id, book.manifest) {
+        val styleId = scene.blocks.firstNotNullOfOrNull { b ->
+            if (b is Block.Text) InlineTagParser.parse(b.text).styleId else null
+        }
+        val nodeStyle = styleId?.let { book.manifest.styles[it] }
+        nodeStyle?.fontFile ?: book.manifest.theme?.fontFile
+    }
+    val fontFamily = remember(prefs.fontFamily, prefs.useBookFont, book.manifest.theme?.fontFamily, customFontPath, book.rootDir) {
+        if (prefs.useBookFont && customFontPath != null) {
+            val f = ReadenPackageReader.resolveAssetFile(book.rootDir, customFontPath)
+            val custom = if (f.isFile) {
+                runCatching { FontFamily(AndroidTypeface.createFromFile(f)) }.getOrNull()
+            } else {
+                null
+            }
+            if (custom != null) return@remember custom
+        }
+        val effective = if (prefs.useBookFont && prefs.fontFamily == "sans" && book.manifest.theme?.fontFamily != null) {
             book.manifest.theme.fontFamily
         } else {
             prefs.fontFamily

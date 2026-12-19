@@ -45,6 +45,7 @@ public final class ReadenModels {
         public Map<String, String> palette = new LinkedHashMap<String, String>();
         public String fallbackStyle;
         public String fontFamily;
+        public String fontFile;
         public ThemeTilemap tilemap;
     }
 
@@ -62,6 +63,7 @@ public final class ReadenModels {
 
     public static class NodeStyle {
         public String tilemap;
+        public String fontFile;
         public Map<String, String> palette = new LinkedHashMap<String, String>();
         public Map<String, TileRect> regions = new LinkedHashMap<String, TileRect>();
     }

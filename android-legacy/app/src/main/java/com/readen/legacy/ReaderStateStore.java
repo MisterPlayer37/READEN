@@ -22,6 +22,7 @@ public class ReaderStateStore {
         public float lineSpacingMult = 1.45f;
         public boolean justifyText = false;
         public boolean focusMode = false;
+        public boolean useBookFont = true;
         public boolean showAudioBlocks = true;
         public boolean showTranscripts = false;
         public boolean hasSeenOnboarding = false;
@@ -82,6 +83,7 @@ public class ReaderStateStore {
         rp.lineSpacingMult = Math.max(1.1f, Math.min(2.0f, prefs.getFloat("pref_line_spacing", 1.45f)));
         rp.justifyText = prefs.getBoolean("pref_justify", false);
         rp.focusMode = prefs.getBoolean("pref_focus_mode", false);
+        rp.useBookFont = prefs.getBoolean("pref_use_book_font", true);
         rp.showAudioBlocks = prefs.getBoolean("pref_show_audio", true);
         rp.showTranscripts = prefs.getBoolean("pref_show_transcripts", false);
         rp.hasSeenOnboarding = prefs.getBoolean("pref_has_seen_onboarding", false);
@@ -95,6 +97,7 @@ public class ReaderStateStore {
                 .putFloat("pref_line_spacing", Math.max(1.1f, Math.min(2.0f, rp.lineSpacingMult)))
                 .putBoolean("pref_justify", rp.justifyText)
                 .putBoolean("pref_focus_mode", rp.focusMode)
+                .putBoolean("pref_use_book_font", rp.useBookFont)
                 .putBoolean("pref_show_audio", rp.showAudioBlocks)
                 .putBoolean("pref_show_transcripts", rp.showTranscripts)
                 .putBoolean("pref_has_seen_onboarding", rp.hasSeenOnboarding)

@@ -295,6 +295,7 @@ object ReadenPackageReader {
             }
             out[styleId] = NodeStyle(
                 tilemap = sObj.optStringOrNull("tilemap"),
+                fontFile = sObj.optStringOrNull("font_file"),
                 palette = palette,
                 regions = regions,
             )
@@ -334,6 +335,7 @@ object ReadenPackageReader {
             palette = palette,
             fallbackStyle = t.optStringOrNull("fallback_style"),
             fontFamily = t.optStringOrNull("font_family"),
+            fontFile = t.optStringOrNull("font_file"),
             tilemap = tilemap,
         )
     }
