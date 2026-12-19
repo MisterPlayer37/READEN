@@ -30,6 +30,26 @@ data class LoadedBook(
 
 object ReadenPackageReader {
 
+    fun normalizeRelPath(raw: String): String =
+        raw.replace('\\', '/')
+            .trim()
+            .removePrefix("./")
+            .trimStart('/')
+
+    fun resolveAssetFile(rootDir: File, rawPath: String): File {
+        val norm = normalizeRelPath(rawPath)
+        val direct = File(rootDir, norm)
+        if (direct.isFile) return direct
+        if (!norm.startsWith("assets/")) {
+            val underAssets = File(rootDir, "assets/$norm")
+            if (underAssets.isFile) return underAssets
+        } else {
+            val stripped = File(rootDir, norm.removePrefix("assets/"))
+            if (stripped.isFile) return stripped
+        }
+        return direct
+    }
+
     fun loadFromStream(context: Context, input: InputStream): LoadedBook {
         val rootDir = File(context.cacheDir, "readen_current")
         if (rootDir.exists()) {
@@ -42,7 +62,8 @@ object ReadenPackageReader {
             var entry = zip.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory) {
-                    val outFile = File(rootDir, entry.name)
+                    val cleanName = normalizeRelPath(entry.name)
+                    val outFile = File(rootDir, cleanName)
                     val canonicalOut = outFile.canonicalPath
                     require(canonicalOut.startsWith("$canonicalRoot${File.separator}")) {
                         "Invalid zip entry path: ${entry.name}"
@@ -64,7 +85,7 @@ object ReadenPackageReader {
 
         val scenesById = LinkedHashMap<String, Scene>()
         for (relPath in manifest.scenes) {
-            val sceneFile = File(rootDir, relPath)
+            val sceneFile = File(rootDir, normalizeRelPath(relPath))
             require(sceneFile.isFile) { "Missing scene file: $relPath" }
             val scene = parseScene(JSONObject(sceneFile.readText()))
             scenesById[scene.id] = scene

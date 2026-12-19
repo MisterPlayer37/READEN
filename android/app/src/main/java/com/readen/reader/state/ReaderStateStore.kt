@@ -5,6 +5,12 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class ReaderPrefs(
+    val fontSizeSp: Float = 17f,
+    val fontFamily: String = "sans", // "sans" | "serif" | "mono"
+    val justifyText: Boolean = false,
+)
+
 data class ReaderState(
     val currentSceneId: String,
     val historyStack: List<String>,
@@ -17,6 +23,20 @@ data class ReaderState(
 class ReaderStateStore(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("readen_reader_state", Context.MODE_PRIVATE)
+
+    fun loadPrefs(): ReaderPrefs = ReaderPrefs(
+        fontSizeSp = prefs.getFloat("pref_font_size", 17f).coerceIn(14f, 26f),
+        fontFamily = prefs.getString("pref_font_family", "sans") ?: "sans",
+        justifyText = prefs.getBoolean("pref_justify", false),
+    )
+
+    fun savePrefs(readerPrefs: ReaderPrefs) {
+        prefs.edit()
+            .putFloat("pref_font_size", readerPrefs.fontSizeSp.coerceIn(14f, 26f))
+            .putString("pref_font_family", readerPrefs.fontFamily)
+            .putBoolean("pref_justify", readerPrefs.justifyText)
+            .apply()
+    }
 
     fun load(bookId: String, defaultEntryScene: String): ReaderState {
         val sceneId = prefs.getString(key(bookId, "scene"), defaultEntryScene) ?: defaultEntryScene

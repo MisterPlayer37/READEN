@@ -12,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
 import com.readen.reader.model.Block
@@ -24,12 +27,20 @@ import com.readen.reader.ui.ReaderScreen
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
         val stateStore = ReaderStateStore(applicationContext)
 
         setContent {
             MaterialTheme {
                 var book by remember { mutableStateOf<LoadedBook?>(null) }
                 var state by remember { mutableStateOf<ReaderState?>(null) }
+                var prefs by remember { mutableStateOf(stateStore.loadPrefs()) }
                 var activeMap by remember { mutableStateOf<MapUpdate?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 val audioController = remember { AudioPlayerController() }
@@ -110,11 +121,23 @@ class MainActivity : ComponentActivity() {
                 ReaderScreen(
                     book = book,
                     state = state,
+                    prefs = prefs,
                     activeMap = activeMap,
                     errorMessage = errorMessage,
                     audioController = audioController,
                     onImportClick = {
                         openDocLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    },
+                    onExitBook = {
+                        audioController.stop()
+                        book = null
+                        state = null
+                        activeMap = null
+                        errorMessage = null
+                    },
+                    onUpdatePrefs = { updated ->
+                        prefs = updated
+                        stateStore.savePrefs(updated)
                     },
                     onToggleFreeMode = { enabled ->
                         val b = book ?: return@ReaderScreen
