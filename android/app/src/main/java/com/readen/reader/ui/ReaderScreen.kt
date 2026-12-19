@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -249,6 +250,7 @@ fun ReaderScreen(
     onBack: () -> Unit,
     onNext: (String) -> Unit,
     onSelectBranch: (Branch) -> Unit,
+    onReturnToTrunk: () -> Unit,
     onJumpToScene: (String) -> Unit,
     onRestart: () -> Unit,
 ) {
@@ -334,6 +336,7 @@ fun ReaderScreen(
                         onBack = onBack,
                         onNext = onNext,
                         onSelectBranch = onSelectBranch,
+                        onReturnToTrunk = onReturnToTrunk,
                         onRestart = onRestart,
                     )
                 }
@@ -410,6 +413,10 @@ fun ReaderScreen(
                         showMenu = false
                         showOnboarding = true
                     },
+                    onReturnToTrunk = {
+                        showMenu = false
+                        onReturnToTrunk()
+                    },
                     onExitBook = {
                         showMenu = false
                         onExitBook()
@@ -432,6 +439,7 @@ private fun ReaderMenuSheet(
     onOpenToc: () -> Unit,
     onImportClick: () -> Unit,
     onReplayTutorial: () -> Unit,
+    onReturnToTrunk: () -> Unit,
     onExitBook: () -> Unit,
 ) {
     Column(
@@ -467,7 +475,7 @@ private fun ReaderMenuSheet(
                 style = MaterialTheme.typography.labelLarge,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("sans" to "Sans", "serif" to "Serif", "mono" to "Mono").forEach { (key, label) ->
+                listOf("sans" to "Sans", "serif" to "Serif", "legible" to "High-legibility").forEach { (key, label) ->
                     FilterChip(
                         selected = prefs.fontFamily == key,
                         onClick = { onUpdatePrefs(prefs.copy(fontFamily = key)) },
@@ -477,7 +485,24 @@ private fun ReaderMenuSheet(
             }
         }
 
-        // Text alignment
+        // Line spacing
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Line Spacing",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1.2f to "1.2x", 1.45f to "1.45x", 1.7f to "1.7x").forEach { (mult, label) ->
+                    FilterChip(
+                        selected = kotlin.math.abs(prefs.lineSpacingMult - mult) < 0.05f,
+                        onClick = { onUpdatePrefs(prefs.copy(lineSpacingMult = mult)) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+
+        // Text alignment & Focus Mode
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = "Alignment",
@@ -495,6 +520,21 @@ private fun ReaderMenuSheet(
                     label = { Text("Justify") },
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Foco por parágrafo",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Switch(
+                checked = prefs.focusMode,
+                onCheckedChange = { onUpdatePrefs(prefs.copy(focusMode = it)) },
+            )
         }
 
         if (book != null && state != null) {
@@ -550,7 +590,16 @@ private fun ReaderMenuSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (book != null) {
+            if (book != null && state != null && state.branchStack.isNotEmpty()) {
+            OutlinedButton(
+                onClick = onReturnToTrunk,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("↩ Voltar ao tronco")
+            }
+        }
+
+        if (book != null) {
                 Button(
                     onClick = onOpenToc,
                     modifier = Modifier.weight(1f),
@@ -572,6 +621,15 @@ private fun ReaderMenuSheet(
                 modifier = Modifier.weight(1f),
             ) {
                 Text("Import")
+            }
+        }
+
+        if (book != null && state != null && state.branchStack.isNotEmpty()) {
+            OutlinedButton(
+                onClick = onReturnToTrunk,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("↩ Voltar ao tronco")
             }
         }
 
@@ -610,6 +668,7 @@ private fun NodeReaderBody(
     onBack: () -> Unit,
     onNext: (String) -> Unit,
     onSelectBranch: (Branch) -> Unit,
+    onReturnToTrunk: () -> Unit,
     onRestart: () -> Unit,
 ) {
     val isCoverPage = scene.isCover || scene.id == "cover"
@@ -678,13 +737,15 @@ private fun NodeReaderBody(
     var rootTopLeft by remember(scene.id) { mutableStateOf(Offset.Zero) }
     val audioBounds = remember(scene.id) { mutableStateMapOf<String, Rect>() }
     val branchBounds = remember(scene.id) { mutableStateMapOf<String, Rect>() }
+    val paragraphBounds = remember(scene.id) { mutableStateMapOf<Int, Rect>() }
+    var activeParagraphIdx by remember(scene.id) { mutableIntStateOf(0) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(nestedScrollConn)
             .onGloballyPositioned { rootTopLeft = it.positionInRoot() }
-            .pointerInput(scene.id, canGoBack, nextTarget) {
+            .pointerInput(scene.id, canGoBack, nextTarget, prefs.focusMode) {
                 detectTapGestures { offset ->
                     val rootTap = rootTopLeft + offset
                     val inProtected = audioBounds.values.any { it.contains(rootTap) } ||
@@ -694,6 +755,11 @@ private fun NodeReaderBody(
                             onBack()
                         } else if (offset.x > size.width * 0.60f && nextTarget != null) {
                             onNext(nextTarget)
+                        } else if (prefs.focusMode) {
+                            val hitIdx = paragraphBounds.entries.firstOrNull { it.value.contains(rootTap) }?.key
+                            if (hitIdx != null) {
+                                activeParagraphIdx = hitIdx
+                            }
                         }
                     }
                 }
@@ -791,18 +857,26 @@ private fun NodeReaderBody(
             }
 
             bodyWrapper {
+                var textIdx = 0
                 for (block in scene.blocks) {
                     when (block) {
                         is Block.Text -> {
                             val parsed = remember(block.text) { InlineTagParser.parse(block.text) }
                             if (parsed.cleanText.isNotEmpty()) {
+                                val myIdx = textIdx++
+                                val dimmed = prefs.focusMode && myIdx != activeParagraphIdx
+                                val letterSp = if (prefs.fontFamily == "legible") 0.5.sp else 0.sp
                                 Text(
                                     text = parsed.cleanText,
                                     fontSize = prefs.fontSizeSp.sp,
                                     fontFamily = fontFamily,
+                                    letterSpacing = letterSp,
                                     textAlign = textAlign,
-                                    lineHeight = (prefs.fontSizeSp * 1.45f).sp,
-                                    color = palette.text,
+                                    lineHeight = (prefs.fontSizeSp * prefs.lineSpacingMult).sp,
+                                    color = palette.text.copy(alpha = if (dimmed) 0.35f else 1f),
+                                    modifier = Modifier.onGloballyPositioned {
+                                        paragraphBounds[myIdx] = it.boundsInRoot()
+                                    },
                                 )
                             }
                             if (prefs.showAudioBlocks) {
@@ -929,6 +1003,26 @@ private fun NodeReaderBody(
                             .onGloballyPositioned { branchBounds["bot_$idx"] = it.boundsInRoot() },
                     )
                 }
+            }
+        }
+        if (state.branchStack.isNotEmpty() && bottomBranches.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = palette.accent.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(14.dp)
+                    .onGloballyPositioned { branchBounds["return_trunk"] = it.boundsInRoot() }
+                    .clickable(onClick = onReturnToTrunk),
+            ) {
+                Text(
+                    text = "↩ Voltar ao tronco",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accent,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
             }
         }
     }

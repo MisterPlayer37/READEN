@@ -273,7 +273,17 @@ class MainActivity : ComponentActivity() {
                     onSelectBranch = { branch ->
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        state = enterScene(b, branch.target, s, pushHistory = true)
+                        val pushed = s.copy(branchStack = s.branchStack + s.currentSceneId)
+                        state = enterScene(b, branch.target, pushed, pushHistory = true)
+                    },
+                    onReturnToTrunk = {
+                        val b = book ?: return@ReaderScreen
+                        val s = state ?: return@ReaderScreen
+                        if (s.branchStack.isNotEmpty()) {
+                            val target = s.branchStack.last()
+                            val popped = s.copy(branchStack = s.branchStack.dropLast(1))
+                            state = enterScene(b, target, popped, pushHistory = true)
+                        }
                     },
                     onJumpToScene = { targetId ->
                         val b = book ?: return@ReaderScreen
@@ -286,6 +296,7 @@ class MainActivity : ComponentActivity() {
                         val fresh = ReaderState(
                             currentSceneId = b.manifest.entryScene,
                             historyStack = listOf(b.manifest.entryScene),
+                            branchStack = emptyList(),
                             visitedScenes = emptySet(),
                             flags = emptySet(),
                             entityStates = emptyMap(),

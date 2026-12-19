@@ -10,9 +10,9 @@ use std::process;
 
 use anyhow::{Result, bail};
 
-use crate::md_builder::{build_from_markdown, init_book};
+use crate::md_builder::{build_from_markdown, init_book, parse_manuscript_full};
 use crate::packer::{inspect_package, pack_book};
-use crate::validator::{ValidationReport, validate_book};
+use crate::validator::{ValidationReport, render_mermaid_graph, validate_book};
 
 fn print_report(report: &ValidationReport) {
     for w in &report.warnings {
@@ -30,7 +30,7 @@ fn print_report(report: &ValidationReport) {
 
 fn run(args: &[String]) -> Result<()> {
     let Some(cmd) = args.get(1).map(String::as_str) else {
-        bail!("usage: readen-cli <init|validate|pack|inspect|build-md> ...");
+        bail!("usage: readen-cli <init|validate|pack|inspect|build-md|graph> ...");
     };
 
     match cmd {
@@ -104,6 +104,30 @@ fn run(args: &[String]) -> Result<()> {
                 report.scenes.len(),
                 report.warnings.len()
             );
+        }
+        "graph" => {
+            let input = args.get(2).ok_or_else(|| {
+                anyhow::anyhow!("usage: readen-cli graph <book_dir_or_manuscript.md>")
+            })?;
+            let path = Path::new(input);
+            if path.is_file() {
+                let md = std::fs::read_to_string(path)?;
+                let parsed = parse_manuscript_full(&md)?;
+                let entry = parsed
+                    .scenes
+                    .first()
+                    .map(|s| s.id.as_str())
+                    .unwrap_or("cover");
+                print!("{}", render_mermaid_graph(entry, &parsed.scenes));
+            } else {
+                let report = validate_book(path);
+                let entry = report
+                    .manifest
+                    .as_ref()
+                    .map(|m| m.entry_scene.as_str())
+                    .unwrap_or("cover");
+                print!("{}", render_mermaid_graph(entry, &report.scenes));
+            }
         }
         other => bail!("unknown subcommand '{other}'"),
     }
@@ -817,5 +841,37 @@ Final alternativo.
         assert!(report.is_ok(), "errors: {:?}", report.errors);
         assert!(report.warnings.is_empty(), "warnings: {:?}", report.warnings);
         assert!(out_readen.is_file());
+    }
+
+    #[test]
+    fn graph_outputs_mermaid_with_branches_and_convergence() {
+        let md = r#"
+@cover_title: Capa
+
+## @scene c1
+@title: Cap 1
+@branch_top: Desvio -> b1
+
+Texto 1.
+
+## @scene c2
+@title: Cap 2
+@ending: true
+
+Fim.
+
+## @scene b1
+@title: Desvio
+@next: c2
+
+Retorno.
+"#;
+        let parsed = parse_manuscript_full(md).unwrap();
+        let mermaid = render_mermaid_graph("cover", &parsed.scenes);
+        assert!(mermaid.starts_with("graph TD\n"));
+        assert!(mermaid.contains("cover --> c1"));
+        assert!(mermaid.contains("c1 -. top .-> b1"));
+        assert!(mermaid.contains("b1 -. retorno .-> c2"));
+        assert!(mermaid.contains("c2[[\"Cap 2\"]]"));
     }
 }

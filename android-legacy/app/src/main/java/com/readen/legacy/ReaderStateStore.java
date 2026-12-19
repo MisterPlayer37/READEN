@@ -19,7 +19,9 @@ public class ReaderStateStore {
     public static class ReaderPrefs {
         public float fontSizeSp = 17f;
         public String fontFamily = "sans";
+        public float lineSpacingMult = 1.45f;
         public boolean justifyText = false;
+        public boolean focusMode = false;
         public boolean showAudioBlocks = true;
         public boolean showTranscripts = false;
         public boolean hasSeenOnboarding = false;
@@ -28,6 +30,7 @@ public class ReaderStateStore {
     public static class ReaderState {
         public String currentSceneId;
         public List<String> historyStack;
+        public List<String> branchStack;
         public Set<String> visitedScenes;
         public Set<String> flags;
         public Map<String, String> entityStates;
@@ -36,12 +39,14 @@ public class ReaderStateStore {
         public ReaderState(
                 String currentSceneId,
                 List<String> historyStack,
+                List<String> branchStack,
                 Set<String> visitedScenes,
                 Set<String> flags,
                 Map<String, String> entityStates,
                 boolean freeMode) {
             this.currentSceneId = currentSceneId;
             this.historyStack = new ArrayList<String>(historyStack);
+            this.branchStack = new ArrayList<String>(branchStack);
             this.visitedScenes = new HashSet<String>(visitedScenes);
             this.flags = new HashSet<String>(flags);
             this.entityStates = new LinkedHashMap<String, String>(entityStates);
@@ -74,7 +79,9 @@ public class ReaderStateStore {
         rp.fontSizeSp = Math.max(14f, Math.min(26f, prefs.getFloat("pref_font_size", 17f)));
         rp.fontFamily = prefs.getString("pref_font_family", "sans");
         if (rp.fontFamily == null) rp.fontFamily = "sans";
+        rp.lineSpacingMult = Math.max(1.1f, Math.min(2.0f, prefs.getFloat("pref_line_spacing", 1.45f)));
         rp.justifyText = prefs.getBoolean("pref_justify", false);
+        rp.focusMode = prefs.getBoolean("pref_focus_mode", false);
         rp.showAudioBlocks = prefs.getBoolean("pref_show_audio", true);
         rp.showTranscripts = prefs.getBoolean("pref_show_transcripts", false);
         rp.hasSeenOnboarding = prefs.getBoolean("pref_has_seen_onboarding", false);
@@ -85,7 +92,9 @@ public class ReaderStateStore {
         prefs.edit()
                 .putFloat("pref_font_size", Math.max(14f, Math.min(26f, rp.fontSizeSp)))
                 .putString("pref_font_family", rp.fontFamily)
+                .putFloat("pref_line_spacing", Math.max(1.1f, Math.min(2.0f, rp.lineSpacingMult)))
                 .putBoolean("pref_justify", rp.justifyText)
+                .putBoolean("pref_focus_mode", rp.focusMode)
                 .putBoolean("pref_show_audio", rp.showAudioBlocks)
                 .putBoolean("pref_show_transcripts", rp.showTranscripts)
                 .putBoolean("pref_has_seen_onboarding", rp.hasSeenOnboarding)
@@ -96,6 +105,7 @@ public class ReaderStateStore {
         String sceneId = prefs.getString(key(bookId, "scene"), defaultEntryScene);
         if (sceneId == null) sceneId = defaultEntryScene;
         List<String> history = decodeHistory(prefs.getString(key(bookId, "history"), null), sceneId);
+        List<String> branches = decodeStringList(prefs.getString(key(bookId, "branch_stack"), null));
         Set<String> visited = prefs.getStringSet(key(bookId, "visited"), new HashSet<String>());
         Set<String> flags = prefs.getStringSet(key(bookId, "flags"), new HashSet<String>());
         Map<String, String> entities = decodeEntityStates(prefs.getString(key(bookId, "entities"), null));
@@ -103,6 +113,7 @@ public class ReaderStateStore {
         return new ReaderState(
                 sceneId,
                 history,
+                branches,
                 visited != null ? visited : new HashSet<String>(),
                 flags != null ? flags : new HashSet<String>(),
                 entities,
@@ -113,6 +124,7 @@ public class ReaderStateStore {
         prefs.edit()
                 .putString(key(bookId, "scene"), state.currentSceneId)
                 .putString(key(bookId, "history"), new JSONArray(state.historyStack).toString())
+                .putString(key(bookId, "branch_stack"), new JSONArray(state.branchStack).toString())
                 .putStringSet(key(bookId, "visited"), new HashSet<String>(state.visitedScenes))
                 .putStringSet(key(bookId, "flags"), new HashSet<String>(state.flags))
                 .putString(key(bookId, "entities"), new JSONObject(state.entityStates).toString())
@@ -124,11 +136,26 @@ public class ReaderStateStore {
         prefs.edit()
                 .remove(key(bookId, "scene"))
                 .remove(key(bookId, "history"))
+                .remove(key(bookId, "branch_stack"))
                 .remove(key(bookId, "visited"))
                 .remove(key(bookId, "flags"))
                 .remove(key(bookId, "entities"))
                 .remove(key(bookId, "free_mode"))
                 .commit();
+    }
+
+    private static List<String> decodeStringList(String raw) {
+        List<String> out = new ArrayList<String>();
+        if (raw != null && !raw.trim().isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    out.add(arr.getString(i));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
     }
 
     private static List<String> decodeHistory(String raw, String fallbackScene) {

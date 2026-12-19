@@ -7,8 +7,10 @@ import org.json.JSONObject
 
 data class ReaderPrefs(
     val fontSizeSp: Float = 17f,
-    val fontFamily: String = "sans", // "sans" | "serif" | "mono"
+    val fontFamily: String = "sans", // "sans" | "serif" | "legible" | "mono"
+    val lineSpacingMult: Float = 1.45f,
     val justifyText: Boolean = false,
+    val focusMode: Boolean = false,
     val showAudioBlocks: Boolean = true,
     val showTranscripts: Boolean = false,
     val hasSeenOnboarding: Boolean = false,
@@ -17,6 +19,7 @@ data class ReaderPrefs(
 data class ReaderState(
     val currentSceneId: String,
     val historyStack: List<String>,
+    val branchStack: List<String> = emptyList(),
     val visitedScenes: Set<String>,
     val flags: Set<String>,
     val entityStates: Map<String, String>,
@@ -38,7 +41,9 @@ class ReaderStateStore(context: Context) {
     fun loadPrefs(): ReaderPrefs = ReaderPrefs(
         fontSizeSp = prefs.getFloat("pref_font_size", 17f).coerceIn(14f, 26f),
         fontFamily = prefs.getString("pref_font_family", "sans") ?: "sans",
+        lineSpacingMult = prefs.getFloat("pref_line_spacing", 1.45f).coerceIn(1.1f, 2.0f),
         justifyText = prefs.getBoolean("pref_justify", false),
+        focusMode = prefs.getBoolean("pref_focus_mode", false),
         showAudioBlocks = prefs.getBoolean("pref_show_audio", true),
         showTranscripts = prefs.getBoolean("pref_show_transcripts", false),
         hasSeenOnboarding = prefs.getBoolean("pref_has_seen_onboarding", false),
@@ -48,7 +53,9 @@ class ReaderStateStore(context: Context) {
         prefs.edit()
             .putFloat("pref_font_size", readerPrefs.fontSizeSp.coerceIn(14f, 26f))
             .putString("pref_font_family", readerPrefs.fontFamily)
+            .putFloat("pref_line_spacing", readerPrefs.lineSpacingMult.coerceIn(1.1f, 2.0f))
             .putBoolean("pref_justify", readerPrefs.justifyText)
+            .putBoolean("pref_focus_mode", readerPrefs.focusMode)
             .putBoolean("pref_show_audio", readerPrefs.showAudioBlocks)
             .putBoolean("pref_show_transcripts", readerPrefs.showTranscripts)
             .putBoolean("pref_has_seen_onboarding", readerPrefs.hasSeenOnboarding)
@@ -58,6 +65,7 @@ class ReaderStateStore(context: Context) {
     fun load(bookId: String, defaultEntryScene: String): ReaderState {
         val sceneId = prefs.getString(key(bookId, "scene"), defaultEntryScene) ?: defaultEntryScene
         val history = decodeHistory(prefs.getString(key(bookId, "history"), null), sceneId)
+        val branches = decodeStringList(prefs.getString(key(bookId, "branch_stack"), null))
         val visited = prefs.getStringSet(key(bookId, "visited"), emptySet())?.toSet() ?: emptySet()
         val flags = prefs.getStringSet(key(bookId, "flags"), emptySet())?.toSet() ?: emptySet()
         val entityStates = decodeEntityStates(prefs.getString(key(bookId, "entities"), null))
@@ -65,6 +73,7 @@ class ReaderStateStore(context: Context) {
         return ReaderState(
             currentSceneId = sceneId,
             historyStack = history,
+            branchStack = branches,
             visitedScenes = visited,
             flags = flags,
             entityStates = entityStates,
@@ -76,6 +85,7 @@ class ReaderStateStore(context: Context) {
         prefs.edit()
             .putString(key(bookId, "scene"), state.currentSceneId)
             .putString(key(bookId, "history"), JSONArray(state.historyStack).toString())
+            .putString(key(bookId, "branch_stack"), JSONArray(state.branchStack).toString())
             .putStringSet(key(bookId, "visited"), state.visitedScenes)
             .putStringSet(key(bookId, "flags"), state.flags)
             .putString(key(bookId, "entities"), JSONObject(state.entityStates).toString())
@@ -87,11 +97,20 @@ class ReaderStateStore(context: Context) {
         prefs.edit()
             .remove(key(bookId, "scene"))
             .remove(key(bookId, "history"))
+            .remove(key(bookId, "branch_stack"))
             .remove(key(bookId, "visited"))
             .remove(key(bookId, "flags"))
             .remove(key(bookId, "entities"))
             .remove(key(bookId, "free_mode"))
             .commit()
+    }
+
+    private fun decodeStringList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx -> arr.getString(idx) }
+        }.getOrElse { emptyList() }
     }
 
     private fun decodeHistory(raw: String?, fallbackScene: String): List<String> {

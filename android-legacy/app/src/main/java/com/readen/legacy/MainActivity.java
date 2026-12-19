@@ -102,6 +102,7 @@ public class MainActivity extends Activity {
 
     private final List<View> protectedViews = new ArrayList<View>();
     private View firstAudioPillView = null;
+    private int activeParagraphIdx = 0;
 
     private float downX;
     private float downY;
@@ -164,6 +165,7 @@ public class MainActivity extends Activity {
                 stateStore.clear(currentBook.manifest.id);
                 ReaderStateStore.ReaderState fresh = new ReaderStateStore.ReaderState(
                         currentBook.manifest.entryScene,
+                        new ArrayList<String>(),
                         new ArrayList<String>(),
                         new HashSet<String>(),
                         new HashSet<String>(),
@@ -431,6 +433,7 @@ public class MainActivity extends Activity {
         if (scene == null) return;
 
         stopAudio();
+        activeParagraphIdx = 0;
         if (scene.mapUpdate != null) {
             activeMap = scene.mapUpdate;
         }
@@ -656,18 +659,32 @@ public class MainActivity extends Activity {
             bodyTarget = highlightBox;
         }
 
+        int textIdx = 0;
         for (ReadenModels.Block block : scene.blocks) {
             if ("text".equals(block.type) && block.text != null) {
                 InlineTagParser.ParsedTextBlock parsed = InlineTagParser.parse(block.text);
                 if (!parsed.cleanText.isEmpty()) {
+                    final int myIdx = textIdx++;
                     TextView tv = new TextView(this);
                     tv.setText(parsed.cleanText);
-                    tv.setTextColor(textColor);
+                    boolean dimmed = prefs.focusMode && myIdx != activeParagraphIdx;
+                    tv.setTextColor(dimmed
+                            ? Color.argb(90, Color.red(textColor), Color.green(textColor), Color.blue(textColor))
+                            : textColor);
                     tv.setTextSize(prefs.fontSizeSp);
                     tv.setTypeface(tf);
-                    tv.setLineSpacing(4f, 1.25f);
+                    tv.setLineSpacing(0f, prefs.lineSpacingMult);
                     tv.setGravity(prefs.justifyText ? Gravity.FILL_HORIZONTAL : Gravity.START);
                     tv.setPadding(0, 0, 0, dp(14));
+                    if (prefs.focusMode) {
+                        tv.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                activeParagraphIdx = myIdx;
+                                renderCurrentScene();
+                            }
+                        });
+                    }
                     bodyTarget.addView(tv);
                 }
                 if (prefs.showAudioBlocks) {
@@ -795,6 +812,9 @@ public class MainActivity extends Activity {
             frame.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    if (currentState != null) {
+                        currentState.branchStack.add(currentState.currentSceneId);
+                    }
                     enterScene(branch.target, currentState, true);
                 }
             });
@@ -1048,10 +1068,12 @@ public class MainActivity extends Activity {
         panel.addView(fontRow);
 
         LinearLayout familyRow = new LinearLayout(this);
-        final String[] families = new String[]{"sans", "serif", "mono"};
-        for (final String fam : families) {
+        final String[] families = new String[]{"sans", "serif", "legible"};
+        final String[] familyLabels = new String[]{"SANS", "SERIF", "LEGIBLE"};
+        for (int i = 0; i < families.length; i++) {
+            final String fam = families[i];
             Button b = new Button(this);
-            b.setText(fam.toUpperCase());
+            b.setText(familyLabels[i]);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -1063,6 +1085,36 @@ public class MainActivity extends Activity {
             familyRow.addView(b);
         }
         panel.addView(familyRow);
+
+        LinearLayout spacingRow = new LinearLayout(this);
+        final float[] spacings = new float[]{1.2f, 1.45f, 1.7f};
+        for (final float sp : spacings) {
+            Button b = new Button(this);
+            b.setText(sp + "x");
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    prefs.lineSpacingMult = sp;
+                    stateStore.savePrefs(prefs);
+                    renderCurrentScene();
+                }
+            });
+            spacingRow.addView(b);
+        }
+        panel.addView(spacingRow);
+
+        CheckBox chkFocus = new CheckBox(this);
+        chkFocus.setText("Foco por parágrafo");
+        chkFocus.setChecked(prefs.focusMode);
+        chkFocus.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.focusMode = isChecked;
+                stateStore.savePrefs(prefs);
+                renderCurrentScene();
+            }
+        });
+        panel.addView(chkFocus);
 
         CheckBox chkJustify = new CheckBox(this);
         chkJustify.setText("Texto justificado");
@@ -1131,6 +1183,22 @@ public class MainActivity extends Activity {
                 })
                 .create();
 
+        if (currentBook != null && currentState != null && !currentState.branchStack.isEmpty()) {
+            Button btnTrunk = new Button(this);
+            btnTrunk.setText("↩ Voltar ao tronco");
+            btnTrunk.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    if (!currentState.branchStack.isEmpty()) {
+                        String origin = currentState.branchStack.remove(currentState.branchStack.size() - 1);
+                        enterScene(origin, currentState, true);
+                    }
+                }
+            });
+            panel.addView(btnTrunk);
+        }
+
         if (currentBook != null) {
             Button btnToc = new Button(this);
             btnToc.setText("Índice / TOC");
@@ -1183,6 +1251,22 @@ public class MainActivity extends Activity {
             }
         });
         panel.addView(btnOpenNew);
+
+        if (currentBook != null && currentState != null && !currentState.branchStack.isEmpty()) {
+            Button btnTrunk = new Button(this);
+            btnTrunk.setText("↩ Voltar ao tronco");
+            btnTrunk.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    if (!currentState.branchStack.isEmpty()) {
+                        String origin = currentState.branchStack.remove(currentState.branchStack.size() - 1);
+                        enterScene(origin, currentState, true);
+                    }
+                }
+            });
+            panel.addView(btnTrunk);
+        }
 
         if (currentBook != null) {
             Button btnExit = new Button(this);

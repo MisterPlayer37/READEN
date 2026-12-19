@@ -500,6 +500,73 @@ pub fn build_toc(manifest: &Manifest, scenes: &[Scene]) -> Toc {
     Toc { entries }
 }
 
+pub fn render_mermaid_graph(entry_scene: &str, scenes: &[Scene]) -> String {
+    let dummy_manifest = Manifest {
+        format_version: "0.3".to_string(),
+        id: "graph".to_string(),
+        title: "graph".to_string(),
+        author: "graph".to_string(),
+        entry_scene: entry_scene.to_string(),
+        scenes: Vec::new(),
+        assets: None,
+        map_atlas: None,
+        theme: None,
+        theme_file: None,
+        styles: Default::default(),
+        tilemaps: Default::default(),
+        compat_lenient: true,
+        cover: None,
+    };
+    let toc = build_toc(&dummy_manifest, scenes);
+    let toc_by_id: HashMap<&str, &TocEntry> =
+        toc.entries.iter().map(|e| (e.id.as_str(), e)).collect();
+
+    let mut out = String::from("graph TD\n");
+    for s in scenes {
+        let label = s.title.replace('"', "'");
+        let node_def = if s.is_cover == Some(true) || s.id == "cover" {
+            format!("  {}[\"{} (Capa)\"]\n", s.id, label)
+        } else if let Some(entry) = toc_by_id.get(s.id.as_str()) {
+            match entry.kind.as_str() {
+                "terminal" => format!("  {}[[\"{}\"]]\n", s.id, label),
+                "orphan" => format!("  {}{{{{\"{} (Isolado)\"}}}}\n", s.id, label),
+                "trunk" => format!("  {}[\"{}\"]\n", s.id, label),
+                _ => format!("  {}(\"{}\")\n", s.id, label),
+            }
+        } else {
+            format!("  {}{{{{\"{} (Isolado)\"}}}}\n", s.id, label)
+        };
+        out.push_str(&node_def);
+    }
+
+    for s in scenes {
+        if let Some(next_id) = &s.next {
+            let is_convergent = toc_by_id
+                .get(s.id.as_str())
+                .is_some_and(|e| e.kind == "convergent");
+            if is_convergent {
+                out.push_str(&format!("  {} -. retorno .-> {}\n", s.id, next_id));
+            } else {
+                out.push_str(&format!("  {} --> {}\n", s.id, next_id));
+            }
+        }
+        for b in &s.branches {
+            let slot = match b.slot {
+                Some(crate::scene::BranchSlot::Top) => "top",
+                Some(crate::scene::BranchSlot::Bottom) => "bottom",
+                Some(crate::scene::BranchSlot::Split) => "split",
+                None => "branch",
+            };
+            out.push_str(&format!("  {} -. {slot} .-> {}\n", s.id, b.target));
+        }
+        for c in &s.choices {
+            out.push_str(&format!("  {} -. choice .-> {}\n", s.id, c.target));
+        }
+    }
+
+    out
+}
+
 fn is_builtin_style(id: &str) -> bool {
     matches!(id, "paper" | "night" | "high_contrast")
 }
