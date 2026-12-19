@@ -1,0 +1,26 @@
+{
+  "id": "courtyard",
+  "title": "Pátio Central",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "No centro do pátio, a porta pesada da escadaria leva ao topo. Um selo de ferro aguarda a chave certa."
+    }
+  ],
+  "choices": [
+    {
+      "label": "Destrancar a escadaria e subir ao topo da torre",
+      "target": "summit",
+      "require_flags": ["has_iron_key"],
+      "time_gate": {
+        "mode": "story",
+        "after": "dusk",
+        "free_mode_allowed": true
+      }
+    },
+    {
+      "label": "Voltar ao arquivo antigo",
+      "target": "archive"
+    }
+  ]
+}

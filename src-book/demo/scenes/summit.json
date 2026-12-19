@@ -1,0 +1,17 @@
+{
+  "id": "summit",
+  "title": "Topo da Torre",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "Ao alcançar o cume, o farol de brasas se acende espontaneamente. Toda a torre agora arde contra o céu noturno."
+    }
+  ],
+  "map_update": {
+    "map_id": "assets/maps/tower_burning.svg",
+    "location": "Topo da Torre",
+    "state_layer": "burning"
+  },
+  "choices": [],
+  "is_ending": true
+}

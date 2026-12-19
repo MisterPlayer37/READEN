@@ -1,0 +1,23 @@
+{
+  "format_version": "0.1",
+  "id": "demo-torre-cinzas",
+  "title": "A Torre de Cinzas",
+  "author": "READEN",
+  "entry_scene": "gate",
+  "scenes": [
+    "scenes/gate.json",
+    "scenes/archive.json",
+    "scenes/courtyard.json",
+    "scenes/summit.json"
+  ],
+  "assets": {
+    "audio": [
+      "assets/audio/wind_loop.wav",
+      "assets/audio/whisper_clue.wav"
+    ],
+    "maps": [
+      "assets/maps/tower_base.svg",
+      "assets/maps/tower_burning.svg"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "archive",
+  "title": "Arquivo Antigo",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "Entre pergaminhos ressecados, você encontra uma chave de ferro frio sobre a mesa de pedra."
+    },
+    {
+      "type": "audio",
+      "src": "assets/audio/whisper_clue.wav",
+      "transcript": "Sussurro distante: 'Somente ao cair do crepúsculo a torre se abre.'",
+      "mode": "voice"
+    }
+  ],
+  "map_update": {
+    "map_id": "assets/maps/tower_base.svg",
+    "location": "Arquivo Antigo",
+    "state_layer": "base"
+  },
+  "set_flags": ["has_iron_key"],
+  "choices": [
+    {
+      "label": "Retornar ao pátio central",
+      "target": "courtyard"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "gate",
+  "title": "Portão Sul",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "O vento corta os arcos de pedra na entrada da Torre de Cinzas. A noite se aproxima rápido."
+    },
+    {
+      "type": "audio",
+      "src": "assets/audio/wind_loop.wav",
+      "transcript": "Vento frio ecoando entre as muralhas antigas.",
+      "mode": "ambient"
+    }
+  ],
+  "map_update": {
+    "map_id": "assets/maps/tower_base.svg",
+    "location": "Portão Sul",
+    "state_layer": "base"
+  },
+  "choices": [
+    {
+      "label": "Seguir direto para o pátio central",
+      "target": "courtyard"
+    },
+    {
+      "label": "Investigar o arquivo antigo à esquerda",
+      "target": "archive"
+    }
+  ]
+}
