@@ -1,47 +1,52 @@
 # Guia de Escrita READEN
 
-## 1. Estrutura de um Livro
-Todo livro READEN é uma pasta com:
-- `manifest.json`: metadados (`id`, `title`, `author`, `entry_scene`), lista de `scenes`, `theme_file` (ou `theme`), `styles` e `map_atlas`.
-- `scenes/*.json`: nós da história conectados por:
-  - `next`: caminho linear principal (toque na borda direita).
-  - `branches`: desvios opcionais (`slot`: `"top"` ou `"bottom"`), com `require_flags` e `time_gate` opcionais.
-- `assets/`: áudios (`.wav`/`.ogg`) e mapas/tilemaps (`.svg`/`.png`).
+## 1. Fluxo Principal: Manuscrito Único (`.md`)
+Escreva o livro inteiro em um único arquivo Markdown (como [`templates/starter-book/manuscript.md`](../templates/starter-book/manuscript.md)) usando `## @scene <id>`. Se `@next:` for omitido, a cena liga automaticamente para a próxima cena do arquivo.
 
-## 2. Macros de Leitura (Estilo LaTeX)
-Dentro de blocos `"type": "text"`, use macros determinísticas (removidas do texto exibido):
-- `\style{<id>}` — Aplica um estilo/tilemap definido em `manifest.styles` apenas para aquele nó.
-- `\audio{<caminho>}{<modo>}` — Dispara áudio inline (`ambient`, `voice` ou `sfx`).
-- `\mapupdate{<entidade>}{<estado>}` — Atualiza o sprite/camada de uma entidade no `map_atlas`.
+```markdown
+## @scene 01_inicio
+@title: Cena 1 — Início
+@next: 03_continuacao
+@branch_top: Explorar o desvio -> 02_desvio
 
-**Escapamento:** use `\\` para barra literal e `\{` / `\}` para chaves literais.
-**Compatibilidade:** com `"compat_lenient": true` no `manifest.json`, macros desconhecidas geram apenas um aviso no validador e são ignoradas com segurança no leitor.
+\style{starter_style} \audio{assets/audio/sample_ambient.wav}{ambient} Texto principal da cena.
 
-## 3. Dicas Ergonômicas
-- **Fluxo linear primeiro:** escreva a espinha dorsal usando `next`; use `branches` apenas para desvios reais.
-- **Desvios que retornam:** faça cenas secundárias convergirem de volta ao nó principal via `next`.
-- **Atlas vivo reutilizável:** mantenha o `base_svg` fixo e troque apenas estados pequenos (ex.: `off` -> `on`).
+## @scene 02_desvio
+@title: Cena 2 — Desvio
+@set_flags: visited_detour
 
-## 4. Fluxo Assistido por IA (3 Passos)
-1. **Rascunho linear:** escreva a história principal em prosa corrida e marque pontos de desvio com `[ANCHOR: nome_do_ponto]`.
-2. **Segmentação pela IA:** peça à IA para fatiar o texto em `scenes/*.json` com IDs estáveis e links `next` lineares, **preservando sua prosa palavra por palavra** (sem reescrever ou resumir).
-3. **Ramos paralelos (`side plots`):** escreva desvios em separado definindo `attach_after` (âncora de origem), `slot` (`top`/`bottom`) e destino final:
-   - **Convergente (`return_to`):** o desvio volta para a linha principal.
-   - **Salto (`skip_to`):** o desvio pula cenas adiante ou leva a um final alternativo.
+Texto do desvio (auto-next para a cena seguinte).
 
-Use o modelo pronto em `templates/authoring-pipeline.md`.
+## @scene 03_continuacao
+@title: Cena 3 — Fim
+@page_style: highlight_default
+@ending: true
 
-## 5. Escrita em Arquivo Único (`.md`) + `build-md`
-Se preferir escrever o livro inteiro em um único Markdown (`templates/starter-book/manuscript.md`), use cabeçalhos `## @scene <id>` com metadados opcionais (`@title:`, `@next:`, `@branch_top:`, `@branch_bottom:`, `@page_style:`, `@set_flags:`, `@ending: true`). Se `@next:` for omitido, a cena liga automaticamente para a próxima cena do arquivo.
-
-```bash
-cd engine-rs
-cargo run -- build-md ../templates/starter-book/manuscript.md ../templates/starter-book ../dist/starter-from-md.readen
+\mapupdate{beacon}{on} Texto final da história.
 ```
 
-## 6. Validar e Empacotar
+Diretivas opcionais por cena: `@title:`, `@next:` (ou `@next: none`), `@branch_top:`, `@branch_bottom:`, `@page_style:`, `@set_flags:` e `@ending: true`.
+
+## 2. Macros de Leitura (Estilo LaTeX)
+Dentro da prosa, use macros determinísticas (removidas do texto exibido):
+- `\style{<id>}` — Aplica um estilo/tilemap de `manifest.styles` apenas na cena atual.
+- `\audio{<caminho>}{<modo>}` — Dispara áudio inline (`ambient`, `voice` ou `sfx`).
+- `\mapupdate{<entidade>}{<estado>}` — Atualiza um sprite/camada no `map_atlas`.
+
+**Escapamento:** `\\` para barra literal e `\{` / `\}` para chaves literais.
+**Compatibilidade:** com `"compat_lenient": true` no `manifest.json`, macros desconhecidas geram apenas aviso no validador e são ignoradas com segurança no leitor.
+
+## 3. Compilar, Validar e Empacotar
 ```bash
 cd engine-rs
+# Compila o .md para scenes/*.json, valida e gera o .readen
+cargo run -- build-md ../templates/starter-book/manuscript.md ../templates/starter-book ../dist/meu-livro.readen
+
+# Validar ou empacotar manualmente uma pasta já compilada
 cargo run -- validate ../templates/starter-book
 cargo run -- pack ../templates/starter-book ../dist/meu-livro.readen
 ```
+
+## 4. Fluxo Assistido por IA e Formato Avançado (`scenes/*.json`)
+- Para dividir rascunhos longos com IA preservando a prosa intacta, veja [`templates/authoring-pipeline.md`](../templates/authoring-pipeline.md).
+- O formato em pasta (`manifest.json` + `scenes/*.json` + `assets/`) é gerado automaticamente pelo `build-md` e pode ser editado diretamente para casos avançados (ex.: múltiplos blocos de áudio com `transcript` ou `time_gate`).
