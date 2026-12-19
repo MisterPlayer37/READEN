@@ -1,0 +1,55 @@
+{
+  "format_version": "0.3",
+  "id": "starter-book",
+  "title": "Livro Modelo READEN",
+  "author": "Seu Nome",
+  "entry_scene": "01_inicio",
+  "compat_lenient": true,
+  "scenes": [
+    "scenes/01_inicio.json",
+    "scenes/02_desvio.json",
+    "scenes/03_continuacao.json"
+  ],
+  "assets": {
+    "audio": [
+      "assets/audio/sample_ambient.wav"
+    ],
+    "maps": [
+      "assets/maps/atlas_base.svg",
+      "assets/maps/beacon_off.svg",
+      "assets/maps/beacon_on.svg"
+    ]
+  },
+  "theme_file": "theme.json",
+  "styles": {
+    "starter_style": {
+      "tilemap": "assets/maps/tilemap_template.png",
+      "palette": {
+        "background": "#F4EFE6",
+        "text": "#231F1B",
+        "accent": "#7A3E26",
+        "audio_bar": "#E8E1D4"
+      },
+      "regions": {
+        "bg": { "x": 4, "y": 4, "w": 248, "h": 248 },
+        "branch_top": { "x": 260, "y": 4, "w": 248, "h": 56 },
+        "branch_bottom": { "x": 260, "y": 68, "w": 248, "h": 56 },
+        "audio_bar": { "x": 260, "y": 132, "w": 248, "h": 56 },
+        "frame": { "x": 4, "y": 260, "w": 184, "h": 184 }
+      }
+    }
+  },
+  "map_atlas": {
+    "base_svg": "assets/maps/atlas_base.svg",
+    "entities": {
+      "beacon": {
+        "x": 120,
+        "y": 50,
+        "states": {
+          "off": "assets/maps/beacon_off.svg",
+          "on": "assets/maps/beacon_on.svg"
+        }
+      }
+    }
+  }
+}

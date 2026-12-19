@@ -1,0 +1,18 @@
+{
+  "id": "01_inicio",
+  "title": "Cena 1 — Início",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\\style{starter_style} \\audio{assets/audio/sample_ambient.wav}{ambient} Substitua este parágrafo pelo início da sua história. Toque na borda direita para avançar ou na zona superior para explorar o desvio."
+    }
+  ],
+  "next": "03_continuacao",
+  "branches": [
+    {
+      "label": "Explorar o desvio opcional",
+      "target": "02_desvio",
+      "slot": "top"
+    }
+  ]
+}

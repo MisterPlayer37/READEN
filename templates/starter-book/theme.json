@@ -1,0 +1,21 @@
+{
+  "id": "starter-theme",
+  "palette": {
+    "background": "#F4EFE6",
+    "text": "#231F1B",
+    "accent": "#7A3E26",
+    "audio_bar": "#E8E1D4"
+  },
+  "font_family": "serif",
+  "fallback_style": "default",
+  "tilemap": {
+    "src": "assets/maps/tilemap_template.png",
+    "regions": {
+      "bg_canvas": { "x": 4, "y": 4, "w": 248, "h": 248 },
+      "zone_branch_top": { "x": 260, "y": 4, "w": 248, "h": 56 },
+      "zone_branch_bottom": { "x": 260, "y": 68, "w": 248, "h": 56 },
+      "audio_bar_bg": { "x": 260, "y": 132, "w": 248, "h": 56 },
+      "frame_accent": { "x": 4, "y": 260, "w": 184, "h": 184 }
+    }
+  }
+}

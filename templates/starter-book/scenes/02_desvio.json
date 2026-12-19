@@ -1,0 +1,12 @@
+{
+  "id": "02_desvio",
+  "title": "Cena 2 — Desvio",
+  "blocks": [
+    {
+      "type": "text",
+      "text": "Este é um nó secundário opcional. Ao avançar na borda direita, o leitor retorna ao fluxo principal."
+    }
+  ],
+  "set_flags": ["visited_detour"],
+  "next": "03_continuacao"
+}
