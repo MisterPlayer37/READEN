@@ -9,6 +9,8 @@ data class ReaderPrefs(
     val fontSizeSp: Float = 17f,
     val fontFamily: String = "sans", // "sans" | "serif" | "mono"
     val justifyText: Boolean = false,
+    val showAudioBlocks: Boolean = true,
+    val showTranscripts: Boolean = false,
 )
 
 data class ReaderState(
@@ -24,10 +26,20 @@ class ReaderStateStore(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("readen_reader_state", Context.MODE_PRIVATE)
 
+    fun loadLastBookUri(): String? = prefs.getString("last_book_uri", null)
+
+    fun saveLastBookUri(uri: String?) {
+        prefs.edit().apply {
+            if (uri == null) remove("last_book_uri") else putString("last_book_uri", uri)
+        }.commit()
+    }
+
     fun loadPrefs(): ReaderPrefs = ReaderPrefs(
         fontSizeSp = prefs.getFloat("pref_font_size", 17f).coerceIn(14f, 26f),
         fontFamily = prefs.getString("pref_font_family", "sans") ?: "sans",
         justifyText = prefs.getBoolean("pref_justify", false),
+        showAudioBlocks = prefs.getBoolean("pref_show_audio", true),
+        showTranscripts = prefs.getBoolean("pref_show_transcripts", false),
     )
 
     fun savePrefs(readerPrefs: ReaderPrefs) {
@@ -35,7 +47,9 @@ class ReaderStateStore(context: Context) {
             .putFloat("pref_font_size", readerPrefs.fontSizeSp.coerceIn(14f, 26f))
             .putString("pref_font_family", readerPrefs.fontFamily)
             .putBoolean("pref_justify", readerPrefs.justifyText)
-            .apply()
+            .putBoolean("pref_show_audio", readerPrefs.showAudioBlocks)
+            .putBoolean("pref_show_transcripts", readerPrefs.showTranscripts)
+            .commit()
     }
 
     fun load(bookId: String, defaultEntryScene: String): ReaderState {
@@ -63,7 +77,7 @@ class ReaderStateStore(context: Context) {
             .putStringSet(key(bookId, "flags"), state.flags)
             .putString(key(bookId, "entities"), JSONObject(state.entityStates).toString())
             .putBoolean(key(bookId, "free_mode"), state.freeMode)
-            .apply()
+            .commit()
     }
 
     fun clear(bookId: String) {
@@ -74,7 +88,7 @@ class ReaderStateStore(context: Context) {
             .remove(key(bookId, "flags"))
             .remove(key(bookId, "entities"))
             .remove(key(bookId, "free_mode"))
-            .apply()
+            .commit()
     }
 
     private fun decodeHistory(raw: String?, fallbackScene: String): List<String> {

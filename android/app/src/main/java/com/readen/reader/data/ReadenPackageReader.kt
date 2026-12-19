@@ -78,6 +78,24 @@ object ReadenPackageReader {
             }
         }
 
+        return loadFromCacheDir(rootDir)
+    }
+
+    fun loadFromCache(context: Context): LoadedBook? {
+        val rootDir = File(context.cacheDir, "readen_current")
+        val manifestFile = File(rootDir, "manifest.json")
+        if (!manifestFile.isFile) return null
+        return runCatching { loadFromCacheDir(rootDir) }.getOrNull()
+    }
+
+    fun clearCache(context: Context) {
+        val rootDir = File(context.cacheDir, "readen_current")
+        if (rootDir.exists()) {
+            rootDir.deleteRecursively()
+        }
+    }
+
+    private fun loadFromCacheDir(rootDir: File): LoadedBook {
         val manifestFile = File(rootDir, "manifest.json")
         require(manifestFile.isFile) { "Missing manifest.json in .readen package" }
         var manifest = parseManifest(JSONObject(manifestFile.readText()))

@@ -1,5 +1,6 @@
 package com.readen.reader
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,12 +23,18 @@ import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
 import com.readen.reader.model.Block
 import com.readen.reader.model.MapUpdate
+import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
 import com.readen.reader.state.ReaderStateStore
 import com.readen.reader.ui.AudioPlayerController
 import com.readen.reader.ui.ReaderScreen
 
 class MainActivity : ComponentActivity() {
+    private lateinit var stateStore: ReaderStateStore
+    private var latestBook: LoadedBook? = null
+    private var latestState: ReaderState? = null
+    private var latestPrefs: ReaderPrefs = ReaderPrefs()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -42,19 +50,26 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        val stateStore = ReaderStateStore(applicationContext)
+        stateStore = ReaderStateStore(applicationContext)
+        latestPrefs = stateStore.loadPrefs()
 
         setContent {
             MaterialTheme {
                 var book by remember { mutableStateOf<LoadedBook?>(null) }
                 var state by remember { mutableStateOf<ReaderState?>(null) }
-                var prefs by remember { mutableStateOf(stateStore.loadPrefs()) }
+                var prefs by remember { mutableStateOf(latestPrefs) }
                 var activeMap by remember { mutableStateOf<MapUpdate?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 val audioController = remember { AudioPlayerController() }
 
                 DisposableEffect(Unit) {
                     onDispose { audioController.stop() }
+                }
+
+                fun syncRefs(b: LoadedBook?, s: ReaderState?, p: ReaderPrefs) {
+                    latestBook = b
+                    latestState = s
+                    latestPrefs = p
                 }
 
                 fun enterScene(
@@ -92,29 +107,60 @@ class MainActivity : ComponentActivity() {
                         entityStates = nextEntityStates,
                     )
                     stateStore.save(loaded.manifest.id, updated)
+                    syncRefs(loaded, updated, prefs)
                     return updated
                 }
 
+                fun applyLoadedBook(loaded: LoadedBook) {
+                    errorMessage = null
+                    audioController.stop()
+                    book = loaded
+                    val restored = stateStore.load(loaded.manifest.id, loaded.manifest.entryScene)
+                    val validSceneId = if (loaded.scenesById.containsKey(restored.currentSceneId)) {
+                        restored.currentSceneId
+                    } else {
+                        loaded.manifest.entryScene
+                    }
+                    activeMap = loaded.scenesById[validSceneId]?.mapUpdate
+                        ?: loaded.scenesById[loaded.manifest.entryScene]?.mapUpdate
+                    state = enterScene(loaded, validSceneId, restored, pushHistory = false)
+                }
+
                 fun openBook(uri: Uri) {
+                    runCatching {
+                        contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
                     runCatching {
                         contentResolver.openInputStream(uri)?.use { stream ->
                             ReadenPackageReader.loadFromStream(applicationContext, stream)
                         } ?: error("Unable to open selected file")
                     }.onSuccess { loaded ->
-                        errorMessage = null
-                        audioController.stop()
-                        book = loaded
-                        val restored = stateStore.load(loaded.manifest.id, loaded.manifest.entryScene)
-                        val validSceneId = if (loaded.scenesById.containsKey(restored.currentSceneId)) {
-                            restored.currentSceneId
-                        } else {
-                            loaded.manifest.entryScene
-                        }
-                        activeMap = loaded.scenesById[validSceneId]?.mapUpdate
-                            ?: loaded.scenesById[loaded.manifest.entryScene]?.mapUpdate
-                        state = enterScene(loaded, validSceneId, restored, pushHistory = false)
+                        stateStore.saveLastBookUri(uri.toString())
+                        applyLoadedBook(loaded)
                     }.onFailure { err ->
                         errorMessage = err.message ?: "Failed to load .readen package"
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    val cached = ReadenPackageReader.loadFromCache(applicationContext)
+                    if (cached != null) {
+                        applyLoadedBook(cached)
+                    } else {
+                        val lastUri = stateStore.loadLastBookUri()
+                        if (lastUri != null) {
+                            runCatching {
+                                val uri = Uri.parse(lastUri)
+                                contentResolver.openInputStream(uri)?.use { stream ->
+                                    ReadenPackageReader.loadFromStream(applicationContext, stream)
+                                }
+                            }.getOrNull()?.let { loaded ->
+                                applyLoadedBook(loaded)
+                            }
+                        }
                     }
                 }
 
@@ -138,14 +184,18 @@ class MainActivity : ComponentActivity() {
                     },
                     onExitBook = {
                         audioController.stop()
+                        stateStore.saveLastBookUri(null)
+                        ReadenPackageReader.clearCache(applicationContext)
                         book = null
                         state = null
                         activeMap = null
                         errorMessage = null
+                        syncRefs(null, null, prefs)
                     },
                     onUpdatePrefs = { updated ->
                         prefs = updated
                         stateStore.savePrefs(updated)
+                        syncRefs(book, state, updated)
                     },
                     onToggleFreeMode = { enabled ->
                         val b = book ?: return@ReaderScreen
@@ -153,6 +203,7 @@ class MainActivity : ComponentActivity() {
                         val updated = s.copy(freeMode = enabled)
                         state = updated
                         stateStore.save(b.manifest.id, updated)
+                        syncRefs(b, updated, prefs)
                     },
                     onBack = {
                         val b = book ?: return@ReaderScreen
@@ -194,6 +245,26 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    override fun onPause() {
+        persistNow()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        persistNow()
+        super.onStop()
+    }
+
+    private fun persistNow() {
+        if (!::stateStore.isInitialized) return
+        stateStore.savePrefs(latestPrefs)
+        val b = latestBook
+        val s = latestState
+        if (b != null && s != null) {
+            stateStore.save(b.manifest.id, s)
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +80,7 @@ import com.readen.reader.model.MapUpdate
 import com.readen.reader.model.Scene
 import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
+import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -331,6 +334,36 @@ private fun ReaderMenuSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
+                    text = "Show Audio",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Switch(
+                    checked = prefs.showAudioBlocks,
+                    onCheckedChange = { onUpdatePrefs(prefs.copy(showAudioBlocks = it)) },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Show Transcripts",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Switch(
+                    checked = prefs.showTranscripts,
+                    onCheckedChange = { onUpdatePrefs(prefs.copy(showTranscripts = it)) },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
                     text = "Free Mode (bypass time gates)",
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -408,30 +441,17 @@ private fun NodeReaderBody(
         }
     }
 
-    val topBranch = remember(branches) {
-        branches.firstOrNull { it.slot == BranchSlot.TOP }
-            ?: branches.firstOrNull()
-    }
-    val bottomBranch = remember(branches, topBranch) {
-        if (branches.size == 2) {
-            branches.firstOrNull { it.slot == BranchSlot.BOTTOM }
-                ?: branches.firstOrNull { it != topBranch }
-        } else {
-            null
-        }
-    }
-    val extraBranches = remember(branches, topBranch) {
-        if (branches.size > 2) {
-            branches.filter { it != topBranch }
-        } else {
-            emptyList()
-        }
-    }
-
     val canGoBack = state.historyStack.size > 1
     val nextTarget = scene.next
     val scrollState = rememberScrollState()
     var pullDownAccum by remember(scene.id) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(audioController.playingSrc) {
+        while (audioController.playingSrc != null) {
+            audioController.refreshProgress()
+            delay(200)
+        }
+    }
 
     val nestedScrollConn = remember(scene.id) {
         object : NestedScrollConnection {
@@ -491,10 +511,10 @@ private fun NodeReaderBody(
                 }
                 .verticalScroll(scrollState)
                 .padding(
-                    start = 42.dp,
-                    end = 42.dp,
-                    top = cutoutTop + if (topBranch != null) 72.dp else 28.dp,
-                    bottom = if (bottomBranch != null) 72.dp else 28.dp,
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = cutoutTop + if (branches.isNotEmpty()) 58.dp else 24.dp,
+                    bottom = 28.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -569,18 +589,14 @@ private fun NodeReaderBody(
                             )
                         }
                         is Block.Audio -> {
-                            AudioCueCard(
-                                cue = block.cue,
-                                bookRoot = book.rootDir,
-                                isPlaying = audioController.playingSrc == block.cue.src,
-                                onTogglePlay = {
-                                    audioController.toggle(
-                                        file = ReadenPackageReader.resolveAssetFile(book.rootDir, block.cue.src),
-                                        src = block.cue.src,
-                                        looping = block.cue.mode == AudioMode.AMBIENT,
-                                    )
-                                },
-                            )
+                            if (prefs.showAudioBlocks) {
+                                SlimAudioPill(
+                                    cue = block.cue,
+                                    bookRoot = book.rootDir,
+                                    audioController = audioController,
+                                    showTranscript = prefs.showTranscripts,
+                                )
+                            }
                         }
                         is Block.MapUpdate -> {
                             Surface(
@@ -599,161 +615,111 @@ private fun NodeReaderBody(
                 }
             }
 
-            if (extraBranches.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (branch in extraBranches) {
-                        BranchZoneBar(
-                            branch = branch,
-                            flags = state.flags,
-                            freeMode = state.freeMode,
-                            onClick = { onSelectBranch(branch) },
-                            isTopEdge = false,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-
             if (scene.isEnding) {
                 EndingCard(accent = palette.accent, onRestart = onRestart)
             }
         }
 
-        // Top edge blue branch zone (respecting display cutout)
-        if (topBranch != null) {
-            BranchZoneBar(
-                branch = topBranch,
-                flags = state.flags,
-                freeMode = state.freeMode,
-                buttonTile = tiles.button,
-                onClick = { onSelectBranch(topBranch) },
-                isTopEdge = true,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.displayCutout),
-            )
-        }
-
-        // Bottom edge blue branch zone
-        if (bottomBranch != null) {
-            BranchZoneBar(
-                branch = bottomBranch,
-                flags = state.flags,
-                freeMode = state.freeMode,
-                buttonTile = tiles.button,
-                onClick = { onSelectBranch(bottomBranch) },
-                isTopEdge = false,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
-            )
-        }
-
-        // Left edge zone: linear back
+        // Invisible left edge zone (0.0..0.20): linear back
         if (canGoBack) {
+            val backInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .width(38.dp)
-                    .fillMaxHeight(0.7f)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "‹",
-                    fontSize = 26.sp,
-                    color = palette.text.copy(alpha = 0.3f),
-                )
-            }
+                    .fillMaxWidth(0.20f)
+                    .fillMaxHeight()
+                    .clickable(
+                        interactionSource = backInteraction,
+                        indication = null,
+                        onClick = onBack,
+                    ),
+            )
         }
 
-        // Right edge zone: linear forward (next)
+        // Invisible right edge zone (0.60..1.0): linear forward (next)
         if (nextTarget != null) {
+            val nextInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .width(38.dp)
-                    .fillMaxHeight(0.7f)
-                    .clickable { onNext(nextTarget) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "›",
-                    fontSize = 26.sp,
-                    color = palette.text.copy(alpha = 0.3f),
-                )
-            }
+                    .fillMaxWidth(0.40f)
+                    .fillMaxHeight()
+                    .clickable(
+                        interactionSource = nextInteraction,
+                        indication = null,
+                        onClick = { onNext(nextTarget) },
+                    ),
+            )
+        }
+
+        // Discreet icon-only top branch triggers in safe-area slot
+        if (branches.isNotEmpty()) {
+            TopBranchIconsBar(
+                branches = branches,
+                flags = state.flags,
+                freeMode = state.freeMode,
+                buttonTile = tiles.button,
+                onSelectBranch = onSelectBranch,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.displayCutout)
+                    .padding(top = 6.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun BranchZoneBar(
-    branch: Branch,
+private fun TopBranchIconsBar(
+    branches: List<Branch>,
     flags: Set<String>,
     freeMode: Boolean,
     buttonTile: ImageBitmap? = null,
-    onClick: () -> Unit,
-    isTopEdge: Boolean,
+    onSelectBranch: (Branch) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val missingFlags = branch.requireFlags.filterNot { flags.contains(it) }
-    val timeLocked = branch.timeGate != null && !(freeMode && branch.timeGate.freeModeAllowed)
-    val locked = missingFlags.isNotEmpty() || timeLocked
-
-    val lockReason = buildList {
-        if (missingFlags.isNotEmpty()) {
-            add("Requer: ${missingFlags.joinToString(", ")}")
-        }
-        if (timeLocked && branch.timeGate != null) {
-            val detail = branch.timeGate.after ?: branch.timeGate.mode.name.lowercase()
-            add("Tempo ($detail) — ative Free Mode")
-        }
-    }.joinToString(" • ")
-
-    val shape = if (isTopEdge) {
-        RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
-    } else {
-        RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-    }
-
-    Surface(
-        shape = shape,
-        color = if (locked) BlueZoneBg.copy(alpha = 0.7f) else BlueZoneBg,
-        border = BorderStroke(
-            1.dp,
-            if (locked) BlueZoneBorder.copy(alpha = 0.3f) else BlueZoneBorder.copy(alpha = 0.75f),
-        ),
-        modifier = modifier.then(
-            if (!locked) Modifier.clickable(onClick = onClick) else Modifier
-        ),
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (buttonTile != null && !locked) {
-                Image(
-                    bitmap = buttonTile,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alpha = 0.45f,
-                    modifier = Modifier.matchParentSize(),
-                )
+        branches.forEachIndexed { idx, branch ->
+            val missingFlags = branch.requireFlags.filterNot { flags.contains(it) }
+            val timeLocked = branch.timeGate != null && !(freeMode && branch.timeGate.freeModeAllowed)
+            val locked = missingFlags.isNotEmpty() || timeLocked
+            val glyph = when {
+                locked -> "⊘"
+                idx == 0 -> "«"
+                else -> "»"
             }
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (locked) BlueZoneBg.copy(alpha = 0.5f) else BlueZoneBg.copy(alpha = 0.9f),
+                border = BorderStroke(
+                    1.dp,
+                    if (locked) BlueZoneBorder.copy(alpha = 0.3f) else BlueZoneBorder.copy(alpha = 0.85f),
+                ),
+                modifier = Modifier
+                    .height(34.dp)
+                    .width(46.dp)
+                    .then(if (!locked) Modifier.clickable { onSelectBranch(branch) } else Modifier),
             ) {
-                Text(
-                    text = branch.label,
-                    color = if (locked) BlueZoneBorder.copy(alpha = 0.55f) else BlueZoneBorder,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-                if (locked && lockReason.isNotEmpty()) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (buttonTile != null && !locked) {
+                        Image(
+                            bitmap = buttonTile,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.4f,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                     Text(
-                        text = lockReason,
-                        color = BlueZoneBorder.copy(alpha = 0.65f),
-                        style = MaterialTheme.typography.bodySmall,
+                        text = glyph,
+                        color = if (locked) BlueZoneBorder.copy(alpha = 0.45f) else BlueZoneBorder,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -804,56 +770,64 @@ private fun EmptyBookView(
 }
 
 @Composable
-private fun AudioCueCard(
+private fun SlimAudioPill(
     cue: AudioCue,
     bookRoot: File,
-    isPlaying: Boolean,
-    onTogglePlay: () -> Unit,
+    audioController: AudioPlayerController,
+    showTranscript: Boolean,
 ) {
-    var showTranscript by remember(cue.src) { mutableStateOf(true) }
-    val exists = remember(cue.src, bookRoot) {
-        ReadenPackageReader.resolveAssetFile(bookRoot, cue.src).isFile
+    val file = remember(cue.src, bookRoot) { ReadenPackageReader.resolveAssetFile(bookRoot, cue.src) }
+    val exists = remember(file) { file.isFile }
+    val isPlaying = audioController.playingSrc == cue.src
+    val progress = if (isPlaying && audioController.durationMs > 0) {
+        (audioController.positionMs.toFloat() / audioController.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
     }
 
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = "Audio (${cue.mode.name.lowercase()})",
-                    style = MaterialTheme.typography.labelLarge,
+                TextButton(
+                    onClick = {
+                        audioController.toggle(
+                            file = file,
+                            src = cue.src,
+                            looping = cue.mode == AudioMode.AMBIENT,
+                        )
+                    },
+                    enabled = exists,
+                ) {
+                    Text(if (isPlaying) "❚❚" else "▶", fontSize = 14.sp)
+                }
+
+                Slider(
+                    value = progress,
+                    onValueChange = { if (isPlaying) audioController.seekTo(it) },
+                    enabled = isPlaying && audioController.durationMs > 0,
+                    modifier = Modifier.weight(1f),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!cue.transcript.isNullOrBlank()) {
-                        TextButton(onClick = { showTranscript = !showTranscript }) {
-                            Text(if (showTranscript) "Hide text" else "Transcript")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onTogglePlay,
-                        enabled = exists,
-                    ) {
-                        Text(if (isPlaying) "Pause" else "Play")
-                    }
+
+                TextButton(onClick = { audioController.toggleMute() }) {
+                    Text(if (audioController.isMuted) "🔇" else "🔊", fontSize = 14.sp)
                 }
             }
-            if (showTranscript && !cue.transcript.isNullOrBlank()) {
-                Text(
-                    text = cue.transcript,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+        }
+
+        if (showTranscript && !cue.transcript.isNullOrBlank()) {
+            Text(
+                text = cue.transcript,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
         }
     }
 }
