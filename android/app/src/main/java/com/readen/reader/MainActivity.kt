@@ -26,6 +26,7 @@ import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
 import com.readen.reader.model.Block
 import com.readen.reader.model.MapUpdate
+import com.readen.reader.state.ReaderNavigation
 import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
 import com.readen.reader.state.ReaderStateStore
@@ -107,8 +108,17 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    val isTrunkNode = ReaderNavigation.isTrunkNode(scene.id, loaded.scenesById, loaded.toc)
                     val nextHistory = if (pushHistory) {
-                        if (current.historyStack.lastOrNull() == scene.id) {
+                        if (isTrunkNode) {
+                            ReaderNavigation.alignHistoryForTarget(
+                                targetId = scene.id,
+                                currentHistory = current.historyStack,
+                                entrySceneId = loaded.manifest.entryScene,
+                                scenesById = loaded.scenesById,
+                                toc = loaded.toc,
+                            )
+                        } else if (current.historyStack.lastOrNull() == scene.id) {
                             current.historyStack
                         } else {
                             current.historyStack + scene.id
@@ -117,8 +127,6 @@ class MainActivity : ComponentActivity() {
                         current.historyStack
                     }
 
-                    val isTrunkNode = scene.isCover || scene.id == "cover" ||
-                        loaded.toc.any { it.id == scene.id && it.order == 0 }
                     val syncedBranchStack = when {
                         isTrunkNode -> emptyList()
                         current.branchStack.contains(scene.id) ->
@@ -264,16 +272,8 @@ class MainActivity : ComponentActivity() {
                     onBack = {
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        if (s.historyStack.size > 1) {
-                            val popped = s.historyStack.dropLast(1)
-                            val prevId = popped.last()
-                            state = enterScene(
-                                b,
-                                prevId,
-                                s.copy(historyStack = popped),
-                                pushHistory = false,
-                            )
-                        }
+                        val (prevId, nextState) = ReaderNavigation.stepBack(s) ?: return@ReaderScreen
+                        state = enterScene(b, prevId, nextState, pushHistory = false)
                     },
                     onNext = { targetId ->
                         val b = book ?: return@ReaderScreen
@@ -289,11 +289,13 @@ class MainActivity : ComponentActivity() {
                     onReturnToTrunk = {
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        if (s.branchStack.isNotEmpty()) {
-                            val target = s.branchStack.last()
-                            val popped = s.copy(branchStack = s.branchStack.dropLast(1))
-                            state = enterScene(b, target, popped, pushHistory = true)
-                        }
+                        val (originId, nextState) = ReaderNavigation.returnToTrunk(
+                            state = s,
+                            entrySceneId = b.manifest.entryScene,
+                            scenesById = b.scenesById,
+                            toc = b.toc,
+                        ) ?: return@ReaderScreen
+                        state = enterScene(b, originId, nextState, pushHistory = false)
                     },
                     onJumpToScene = { targetId ->
                         val b = book ?: return@ReaderScreen

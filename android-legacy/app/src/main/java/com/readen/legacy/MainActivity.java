@@ -42,6 +42,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class MainActivity extends Activity {
 
@@ -146,9 +147,11 @@ public class MainActivity extends Activity {
         btnReturnTrunk.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (currentState != null && !currentState.branchStack.isEmpty()) {
-                    String origin = currentState.branchStack.remove(currentState.branchStack.size() - 1);
-                    enterScene(origin, currentState, true);
+                if (currentBook != null && currentState != null && !currentState.branchStack.isEmpty()) {
+                    String origin = currentState.branchStack.get(0);
+                    currentState.branchStack.clear();
+                    currentState.historyStack = buildTrunkPathTo(origin);
+                    enterScene(origin, currentState, false);
                 }
             }
         });
@@ -459,12 +462,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        if (pushHistory) {
-            if (state.historyStack.isEmpty()
-                    || !scene.id.equals(state.historyStack.get(state.historyStack.size() - 1))) {
-                state.historyStack.add(scene.id);
-            }
-        }
         boolean isTrunkNode = scene.isCover || "cover".equals(scene.id);
         if (!isTrunkNode && currentBook.toc != null) {
             for (ReadenModels.TocEntry te : currentBook.toc) {
@@ -472,6 +469,14 @@ public class MainActivity extends Activity {
                     isTrunkNode = true;
                     break;
                 }
+            }
+        }
+        if (pushHistory) {
+            if (isTrunkNode) {
+                state.historyStack = buildTrunkPathTo(scene.id);
+            } else if (state.historyStack.isEmpty()
+                    || !scene.id.equals(state.historyStack.get(state.historyStack.size() - 1))) {
+                state.historyStack.add(scene.id);
             }
         }
         if (isTrunkNode) {
@@ -496,6 +501,25 @@ public class MainActivity extends Activity {
                 scrollReader.scrollTo(0, 0);
             }
         });
+    }
+
+    private List<String> buildTrunkPathTo(String targetId) {
+        List<String> path = new ArrayList<String>();
+        if (currentBook == null) {
+            path.add(targetId);
+            return path;
+        }
+        Set<String> seen = new HashSet<String>();
+        String cursor = currentBook.manifest.entryScene;
+        while (cursor != null && seen.add(cursor)) {
+            path.add(cursor);
+            if (targetId.equals(cursor)) return path;
+            ReadenModels.Scene s = currentBook.scenesById.get(cursor);
+            cursor = s != null ? s.next : null;
+        }
+        List<String> fallback = new ArrayList<String>();
+        fallback.add(targetId);
+        return fallback;
     }
 
     private void goBack() {
