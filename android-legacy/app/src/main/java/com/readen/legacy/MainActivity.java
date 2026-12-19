@@ -35,6 +35,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
     private static final int REQ_OPEN_READEN = 1001;
 
     private ReaderStateStore stateStore;
+    private LibraryStore libraryStore;
     private ReaderStateStore.ReaderPrefs prefs;
     private ReadenPackageReader.LoadedBook currentBook;
     private ReaderStateStore.ReaderState currentState;
@@ -79,6 +81,8 @@ public class MainActivity extends Activity {
     private ImageView imgBgTile;
     private ScrollView scrollReader;
     private LinearLayout emptyContainer;
+    private TextView txtEmptyState;
+    private LinearLayout containerLibrary;
     private Button btnOpenEmpty;
     private TextView txtSceneTitle;
     private LinearLayout containerBlocks;
@@ -120,12 +124,15 @@ public class MainActivity extends Activity {
 
         touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         stateStore = new ReaderStateStore(getApplicationContext());
+        libraryStore = new LibraryStore(getApplicationContext());
         prefs = stateStore.loadPrefs();
 
         rootContainer = (FrameLayout) findViewById(R.id.rootContainer);
         imgBgTile = (ImageView) findViewById(R.id.imgBgTile);
         scrollReader = (ScrollView) findViewById(R.id.scrollReader);
         emptyContainer = (LinearLayout) findViewById(R.id.emptyContainer);
+        txtEmptyState = (TextView) findViewById(R.id.txtEmptyState);
+        containerLibrary = (LinearLayout) findViewById(R.id.containerLibrary);
         btnOpenEmpty = (Button) findViewById(R.id.btnOpenEmpty);
         txtSceneTitle = (TextView) findViewById(R.id.txtSceneTitle);
         containerBlocks = (LinearLayout) findViewById(R.id.containerBlocks);
@@ -186,7 +193,22 @@ public class MainActivity extends Activity {
             }
         });
 
-        restoreLastBook();
+        Intent launchIntent = getIntent();
+        if (launchIntent != null && Intent.ACTION_VIEW.equals(launchIntent.getAction()) && launchIntent.getData() != null) {
+            loadPackage(launchIntent.getData());
+        } else {
+            restoreLastBook();
+        }
+        renderCurrentScene();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+            loadPackage(intent.getData());
+        }
     }
 
     @Override
@@ -349,10 +371,33 @@ public class MainActivity extends Activity {
             }
             ReadenPackageReader.LoadedBook loaded;
             try {
-                loaded = ReadenPackageReader.loadFromStream(getApplicationContext(), stream);
+                loaded = libraryStore.importFromStream(stream);
             } finally {
                 stream.close();
             }
+            stateStore.saveLastBookUri(loaded.manifest.id);
+            applyLoadedBook(loaded);
+        } catch (Exception e) {
+            Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openLibraryEntry(LibraryStore.LibraryEntry entry) {
+        stopAudio();
+        try {
+            File f = new File(entry.archivePath);
+            if (!f.isFile()) {
+                Toast.makeText(this, "Arquivo não encontrado.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            FileInputStream fis = new FileInputStream(f);
+            ReadenPackageReader.LoadedBook loaded;
+            try {
+                loaded = ReadenPackageReader.loadFromStream(getApplicationContext(), fis);
+            } finally {
+                fis.close();
+            }
+            stateStore.saveLastBookUri(loaded.manifest.id);
             applyLoadedBook(loaded);
         } catch (Exception e) {
             Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -411,6 +456,7 @@ public class MainActivity extends Activity {
         state.flags.addAll(scene.setFlags);
         currentState = state;
         stateStore.save(currentBook.manifest.id, state);
+        libraryStore.updateProgress(currentBook.manifest.id, scene.id, state.visitedScenes.size());
 
         renderCurrentScene();
         scrollReader.post(new Runnable() {
@@ -522,6 +568,7 @@ public class MainActivity extends Activity {
             bottomBranchZone.setVisibility(View.GONE);
             imgBgTile.setVisibility(View.GONE);
             rootContainer.setBackgroundColor(0xFFFAF8F5);
+            renderLibraryShelf();
             return;
         }
 
@@ -1157,6 +1204,102 @@ public class MainActivity extends Activity {
         }
 
         dialog.show();
+    }
+
+    private void renderLibraryShelf() {
+        containerLibrary.removeAllViews();
+        List<LibraryStore.LibraryEntry> entries = libraryStore.listEntries();
+        txtEmptyState.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
+
+        for (final LibraryStore.LibraryEntry entry : entries) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setBackgroundColor(0xFFEAE6DF);
+            card.setPadding(dp(12), dp(12), dp(12), dp(12));
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cardLp.bottomMargin = dp(10);
+            card.setLayoutParams(cardLp);
+
+            if (entry.coverPath != null) {
+                File cf = new File(entry.coverPath);
+                Bitmap bmp = cf.isFile() ? BitmapFactory.decodeFile(cf.getAbsolutePath()) : null;
+                if (bmp != null) {
+                    ImageView iv = new ImageView(this);
+                    iv.setImageBitmap(bmp);
+                    iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(48), dp(68));
+                    ivLp.rightMargin = dp(12);
+                    iv.setLayoutParams(ivLp);
+                    card.addView(iv);
+                }
+            }
+
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView title = new TextView(this);
+            title.setText(entry.title);
+            title.setTextColor(0xFF111111);
+            title.setTextSize(16f);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            info.addView(title);
+
+            TextView meta = new TextView(this);
+            meta.setText(entry.author + " • " + entry.visitedCount + "/" + entry.totalScenes
+                    + " (" + entry.progressPercent() + "%)");
+            meta.setTextColor(0xFF555555);
+            meta.setTextSize(13f);
+            info.addView(meta);
+
+            card.addView(info);
+
+            Button btnDel = new Button(this);
+            btnDel.setText("Remover");
+            btnDel.setTextSize(11f);
+            btnDel.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    confirmRemoveEntry(entry);
+                }
+            });
+            card.addView(btnDel);
+
+            card.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openLibraryEntry(entry);
+                }
+            });
+            card.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    confirmRemoveEntry(entry);
+                    return true;
+                }
+            });
+
+            containerLibrary.addView(card);
+        }
+    }
+
+    private void confirmRemoveEntry(final LibraryStore.LibraryEntry entry) {
+        new AlertDialog.Builder(this)
+                .setTitle("Remover livro")
+                .setMessage("Remover \"" + entry.title + "\" da estante?")
+                .setPositiveButton("Remover", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        libraryStore.remove(entry.id);
+                        stateStore.clear(entry.id);
+                        renderCurrentScene();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void showTocDialog() {

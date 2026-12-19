@@ -33,28 +33,50 @@
             <LinearLayout
                 android:id="@+id/emptyContainer"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
+                android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingTop="48dp">
+                android:paddingTop="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="14dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="READEN"
+                        android:textColor="#111111"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnOpenEmpty"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="44dp"
+                        android:text="Importar .readen"
+                        android:textSize="14sp" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/txtEmptyState"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:paddingBottom="16dp"
-                    android:text="Importe um arquivo .readen para começar."
-                    android:textColor="#333333"
-                    android:textSize="17sp" />
+                    android:paddingTop="32dp"
+                    android:text="Nenhum livro importado ainda."
+                    android:textColor="#555555"
+                    android:textSize="16sp" />
 
-                <Button
-                    android:id="@+id/btnOpenEmpty"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:id="@+id/containerLibrary"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="Abrir .readen"
-                    android:textSize="15sp" />
+                    android:orientation="vertical" />
             </LinearLayout>
 
             <TextView

@@ -20,6 +20,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.readen.reader.data.InlineTagParser
+import com.readen.reader.data.LibraryEntry
+import com.readen.reader.data.LibraryStore
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
 import com.readen.reader.model.Block
@@ -29,12 +31,15 @@ import com.readen.reader.state.ReaderState
 import com.readen.reader.state.ReaderStateStore
 import com.readen.reader.ui.AudioPlayerController
 import com.readen.reader.ui.ReaderScreen
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private lateinit var stateStore: ReaderStateStore
+    private lateinit var libraryStore: LibraryStore
     private var latestBook: LoadedBook? = null
     private var latestState: ReaderState? = null
     private var latestPrefs: ReaderPrefs = ReaderPrefs()
+    private var pendingViewUri by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,13 +57,19 @@ class MainActivity : ComponentActivity() {
         }
 
         stateStore = ReaderStateStore(applicationContext)
+        libraryStore = LibraryStore(applicationContext)
         latestPrefs = stateStore.loadPrefs()
+
+        if (intent?.action == Intent.ACTION_VIEW && intent.data != null) {
+            pendingViewUri = intent.data
+        }
 
         setContent {
             MaterialTheme {
                 var book by remember { mutableStateOf<LoadedBook?>(null) }
                 var state by remember { mutableStateOf<ReaderState?>(null) }
                 var prefs by remember { mutableStateOf(latestPrefs) }
+                var libraryEntries by remember { mutableStateOf(libraryStore.listEntries()) }
                 var activeMap by remember { mutableStateOf<MapUpdate?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 val audioController = remember { AudioPlayerController() }
@@ -114,6 +125,12 @@ class MainActivity : ComponentActivity() {
                         entityStates = nextEntityStates,
                     )
                     stateStore.save(loaded.manifest.id, updated)
+                    libraryStore.updateProgress(
+                        loaded.manifest.id,
+                        scene.id,
+                        updated.visitedScenes.size,
+                    )
+                    libraryEntries = libraryStore.listEntries()
                     syncRefs(loaded, updated, prefs)
                     return updated
                 }
@@ -142,31 +159,45 @@ class MainActivity : ComponentActivity() {
                     }
                     runCatching {
                         contentResolver.openInputStream(uri)?.use { stream ->
-                            ReadenPackageReader.loadFromStream(applicationContext, stream)
+                            libraryStore.importFromStream(stream)
                         } ?: error("Unable to open selected file")
                     }.onSuccess { loaded ->
-                        stateStore.saveLastBookUri(uri.toString())
+                        stateStore.saveLastBookUri(loaded.manifest.id)
+                        libraryEntries = libraryStore.listEntries()
                         applyLoadedBook(loaded)
                     }.onFailure { err ->
                         errorMessage = err.message ?: "Failed to load .readen package"
                     }
                 }
 
+                fun openLibraryEntry(entry: LibraryEntry) {
+                    runCatching {
+                        val file = File(entry.archivePath)
+                        require(file.isFile) { "Arquivo não encontrado: ${entry.title}" }
+                        file.inputStream().use { stream ->
+                            ReadenPackageReader.loadFromStream(applicationContext, stream)
+                        }
+                    }.onSuccess { loaded ->
+                        stateStore.saveLastBookUri(loaded.manifest.id)
+                        applyLoadedBook(loaded)
+                    }.onFailure { err ->
+                        errorMessage = err.message ?: "Erro ao abrir livro"
+                    }
+                }
+
+                LaunchedEffect(pendingViewUri) {
+                    val uri = pendingViewUri
+                    if (uri != null) {
+                        pendingViewUri = null
+                        openBook(uri)
+                    }
+                }
+
                 LaunchedEffect(Unit) {
-                    val cached = ReadenPackageReader.loadFromCache(applicationContext)
-                    if (cached != null) {
-                        applyLoadedBook(cached)
-                    } else {
-                        val lastUri = stateStore.loadLastBookUri()
-                        if (lastUri != null) {
-                            runCatching {
-                                val uri = Uri.parse(lastUri)
-                                contentResolver.openInputStream(uri)?.use { stream ->
-                                    ReadenPackageReader.loadFromStream(applicationContext, stream)
-                                }
-                            }.getOrNull()?.let { loaded ->
-                                applyLoadedBook(loaded)
-                            }
+                    if (pendingViewUri == null) {
+                        val cached = ReadenPackageReader.loadFromCache(applicationContext)
+                        if (cached != null) {
+                            applyLoadedBook(cached)
                         }
                     }
                 }
@@ -183,11 +214,18 @@ class MainActivity : ComponentActivity() {
                     book = book,
                     state = state,
                     prefs = prefs,
+                    libraryEntries = libraryEntries,
                     activeMap = activeMap,
                     errorMessage = errorMessage,
                     audioController = audioController,
                     onImportClick = {
                         openDocLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    },
+                    onOpenLibraryEntry = { entry -> openLibraryEntry(entry) },
+                    onRemoveLibraryEntry = { entry ->
+                        libraryStore.remove(entry.id)
+                        stateStore.clear(entry.id)
+                        libraryEntries = libraryStore.listEntries()
                     },
                     onExitBook = {
                         audioController.stop()
@@ -197,6 +235,7 @@ class MainActivity : ComponentActivity() {
                         state = null
                         activeMap = null
                         errorMessage = null
+                        libraryEntries = libraryStore.listEntries()
                         syncRefs(null, null, prefs)
                     },
                     onUpdatePrefs = { updated ->
@@ -257,6 +296,14 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW && intent.data != null) {
+            pendingViewUri = intent.data
         }
     }
 

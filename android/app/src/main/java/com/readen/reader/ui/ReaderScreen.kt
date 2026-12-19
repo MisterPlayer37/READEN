@@ -6,8 +6,10 @@ import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -81,6 +83,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import com.readen.reader.data.ImageCue
 import com.readen.reader.data.InlineTagParser
+import com.readen.reader.data.LibraryEntry
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
 import com.readen.reader.model.AudioCue
@@ -233,10 +236,13 @@ fun ReaderScreen(
     book: LoadedBook?,
     state: ReaderState?,
     prefs: ReaderPrefs,
+    libraryEntries: List<LibraryEntry>,
     activeMap: MapUpdate?,
     errorMessage: String?,
     audioController: AudioPlayerController,
     onImportClick: () -> Unit,
+    onOpenLibraryEntry: (LibraryEntry) -> Unit,
+    onRemoveLibraryEntry: (LibraryEntry) -> Unit,
     onExitBook: () -> Unit,
     onUpdatePrefs: (ReaderPrefs) -> Unit,
     onToggleFreeMode: (Boolean) -> Unit,
@@ -291,18 +297,26 @@ fun ReaderScreen(
                 )
             }
             if (book == null || state == null) {
-                EmptyBookView(
+                LibraryShelfView(
+                    entries = libraryEntries,
                     textColor = palette.text,
+                    accentColor = palette.accent,
                     errorMessage = errorMessage,
                     onImportClick = onImportClick,
+                    onOpenEntry = onOpenLibraryEntry,
+                    onRemoveEntry = onRemoveLibraryEntry,
                 )
             } else {
                 val scene = book.scenesById[state.currentSceneId]
                 if (scene == null) {
-                    EmptyBookView(
+                    LibraryShelfView(
+                        entries = libraryEntries,
                         textColor = palette.text,
+                        accentColor = palette.accent,
                         errorMessage = errorMessage,
                         onImportClick = onImportClick,
+                        onOpenEntry = onOpenLibraryEntry,
+                        onRemoveEntry = onRemoveLibraryEntry,
                     )
                 } else {
                     NodeReaderBody(
@@ -965,19 +979,45 @@ private fun FullWidthBranchTouchZone(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EmptyBookView(
+private fun LibraryShelfView(
+    entries: List<LibraryEntry>,
     textColor: Color,
+    accentColor: Color,
     errorMessage: String?,
     onImportClick: () -> Unit,
+    onOpenEntry: (LibraryEntry) -> Unit,
+    onRemoveEntry: (LibraryEntry) -> Unit,
 ) {
+    var pendingDelete by remember { mutableStateOf<LibraryEntry?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "READEN",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = textColor,
+            )
+            Button(
+                onClick = onImportClick,
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+            ) {
+                Text("Importar .readen")
+            }
+        }
+
         if (errorMessage != null) {
             Card(
                 colors = CardDefaults.cardColors(
@@ -985,7 +1025,7 @@ private fun EmptyBookView(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
+                    .padding(top = 12.dp),
             ) {
                 Text(
                     text = errorMessage,
@@ -995,15 +1035,135 @@ private fun EmptyBookView(
                 )
             }
         }
-        Text(
-            text = "Import a .readen package to begin reading.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = textColor,
-        )
+
         Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onImportClick) {
-            Text("Import .readen")
+
+        if (entries.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Nenhum livro importado ainda.\nToque em \"Importar .readen\" para começar.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                    color = textColor.copy(alpha = 0.7f),
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                for (entry in entries) {
+                    val coverBmp = remember(entry.coverPath) {
+                        entry.coverPath?.let { p ->
+                            val f = File(p)
+                            if (f.isFile) runCatching { BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() }.getOrNull() else null
+                        }
+                    }
+
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = { onOpenEntry(entry) },
+                                onLongClick = { pendingDelete = entry },
+                            ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = accentColor.copy(alpha = 0.16f),
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .height(78.dp),
+                            ) {
+                                if (coverBmp != null) {
+                                    Image(
+                                        bitmap = coverBmp,
+                                        contentDescription = entry.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = entry.title.take(1).uppercase(),
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentColor,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = entry.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                )
+                                Text(
+                                    text = entry.author,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = textColor.copy(alpha = 0.7f),
+                                )
+                                Text(
+                                    text = "${entry.visitedCount}/${entry.totalScenes} cenas (${entry.progressPercent}%)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = accentColor,
+                                )
+                            }
+
+                            TextButton(onClick = { pendingDelete = entry }) {
+                                Text("Remover", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    val toDelete = pendingDelete
+    if (toDelete != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Remover livro") },
+            text = { Text("Remover \"${toDelete.title}\" da estante?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDelete = null
+                        onRemoveEntry(toDelete)
+                    },
+                ) {
+                    Text("Remover")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text("Cancelar")
+                }
+            },
+        )
     }
 }
 
