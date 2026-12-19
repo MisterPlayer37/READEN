@@ -516,7 +516,8 @@ private fun ReaderMenuSheet(
                     Text("Índice")
                 }
             }
-            if (book != null && (book.manifest.mapAtlas != null || activeMap != null)) {
+            val hasAtlas = book?.manifest?.mapAtlas?.baseSvg?.isNotBlank() == true || activeMap != null
+            if (book != null && hasAtlas) {
                 Button(
                     onClick = onOpenAtlas,
                     modifier = Modifier.weight(1f),
@@ -1499,6 +1500,12 @@ private fun TocOverlay(
                         )
                         for (entry in items) {
                             val isCurrent = entry.id == currentSceneId
+                            val badge = when (entry.kind) {
+                                "convergent" -> "↩ Retorna"
+                                "terminal" -> "■ Final"
+                                "orphan" -> "○ Isolado"
+                                else -> null
+                            }
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (isCurrent) {
@@ -1510,12 +1517,27 @@ private fun TocOverlay(
                                     .fillMaxWidth()
                                     .clickable { onSelectScene(entry.id) },
                             ) {
-                                Text(
-                                    text = entry.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = entry.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (badge != null) {
+                                        Text(
+                                            text = badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

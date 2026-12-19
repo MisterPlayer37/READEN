@@ -74,6 +74,8 @@ data class TocEntry(
     val id: String,
     val title: String,
     val order: Int,
+    val kind: String = "trunk",
+    val returnTarget: String? = null,
 )
 
 sealed interface Block {

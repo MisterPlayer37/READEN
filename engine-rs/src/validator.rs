@@ -12,6 +12,9 @@ pub struct TocEntry {
     pub id: String,
     pub title: String,
     pub order: usize,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub return_target: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -247,8 +250,8 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
                     asset_state,
                 } => match &manifest.map_atlas {
                     None => {
-                        report.errors.push(format!(
-                            "scene '{}': map_update for '{}' requires manifest.map_atlas",
+                        report.warnings.push(format!(
+                            "scene '{}': map_update for '{}' ignored (no manifest.map_atlas)",
                             scene.id, entity_id
                         ));
                     }
@@ -408,10 +411,18 @@ pub fn build_toc(manifest: &Manifest, scenes: &[Scene]) -> Toc {
             break;
         }
         if let Some(scene) = by_id.get(id.as_str()) {
+            let is_term = scene.is_ending == Some(true)
+                || (scene.next.is_none() && scene.branches.is_empty() && scene.choices.is_empty());
             entries.push(TocEntry {
                 id: scene.id.clone(),
                 title: scene.title.clone(),
                 order: 0,
+                kind: if is_term {
+                    "terminal".to_string()
+                } else {
+                    "trunk".to_string()
+                },
+                return_target: None,
             });
             current_order_nodes.push(scene.id.clone());
             cursor = scene.next.clone();
@@ -439,10 +450,27 @@ pub fn build_toc(manifest: &Manifest, scenes: &[Scene]) -> Toc {
                         break;
                     }
                     if let Some(b_scene) = by_id.get(bid.as_str()) {
+                        let (kind, return_target) = if let Some(nxt) = &b_scene.next {
+                            if visited.contains(nxt) {
+                                ("convergent".to_string(), Some(nxt.clone()))
+                            } else if b_scene.is_ending == Some(true) {
+                                ("terminal".to_string(), None)
+                            } else {
+                                ("branch".to_string(), None)
+                            }
+                        } else if b_scene.is_ending == Some(true)
+                            || (b_scene.branches.is_empty() && b_scene.choices.is_empty())
+                        {
+                            ("terminal".to_string(), None)
+                        } else {
+                            ("branch".to_string(), None)
+                        };
                         entries.push(TocEntry {
                             id: b_scene.id.clone(),
                             title: b_scene.title.clone(),
                             order,
+                            kind,
+                            return_target,
                         });
                         next_order_nodes.push(b_scene.id.clone());
                         b_cursor = b_scene.next.clone();
@@ -454,6 +482,18 @@ pub fn build_toc(manifest: &Manifest, scenes: &[Scene]) -> Toc {
         }
         current_order_nodes = next_order_nodes;
         order += 1;
+    }
+
+    for scene in scenes {
+        if !visited.contains(&scene.id) && scene.is_cover != Some(true) && scene.id != "cover" {
+            entries.push(TocEntry {
+                id: scene.id.clone(),
+                title: scene.title.clone(),
+                order,
+                kind: "orphan".to_string(),
+                return_target: None,
+            });
+        }
     }
 
     Toc { entries }
@@ -475,10 +515,11 @@ fn validate_map_ref(
     scene_id: &str,
     manifest: &Manifest,
     errors: &mut Vec<String>,
+    warnings: &mut Vec<String>,
 ) {
     match &manifest.map_atlas {
-        None => errors.push(format!(
-            "scene '{scene_id}': map update ({entity_id}, {asset_state}) requires manifest.map_atlas"
+        None => warnings.push(format!(
+            "scene '{scene_id}': map update ({entity_id}, {asset_state}) ignored (no manifest.map_atlas)"
         )),
         Some(atlas) => match atlas.entities.get(entity_id) {
             None => errors.push(format!(
@@ -551,7 +592,7 @@ fn validate_inline_tags(
                         "scene '{scene_id}': @map({args_raw}) requires (entity_id, asset_state)"
                     ));
                 } else {
-                    validate_map_ref(parts[0], parts[1], scene_id, manifest, errors);
+                    validate_map_ref(parts[0], parts[1], scene_id, manifest, errors, warnings);
                 }
             }
             "audio" => {
@@ -625,7 +666,7 @@ fn validate_inline_tags(
                             "scene '{scene_id}': \\mapupdate requires 2 arguments {{entity}}{{state}}"
                         ));
                     } else {
-                        validate_map_ref(&args[0], &args[1], scene_id, manifest, errors);
+                        validate_map_ref(&args[0], &args[1], scene_id, manifest, errors, warnings);
                     }
                 }
                 "audio" => {

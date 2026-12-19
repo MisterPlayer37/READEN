@@ -84,11 +84,15 @@ public final class ReadenModels {
         public String id;
         public String title;
         public int order;
+        public String kind;
+        public String returnTarget;
 
-        public TocEntry(String id, String title, int order) {
+        public TocEntry(String id, String title, int order, String kind, String returnTarget) {
             this.id = id;
             this.title = title;
             this.order = order;
+            this.kind = kind;
+            this.returnTarget = returnTarget;
         }
     }
 

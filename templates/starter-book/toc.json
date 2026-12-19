@@ -3,17 +3,21 @@
     {
       "id": "01_inicio",
       "title": "Cena 1 — Início",
-      "order": 0
+      "order": 0,
+      "kind": "trunk"
     },
     {
       "id": "03_continuacao",
       "title": "Cena 3 — Continuação",
-      "order": 0
+      "order": 0,
+      "kind": "terminal"
     },
     {
       "id": "02_desvio",
       "title": "Cena 2 — Desvio",
-      "order": 1
+      "order": 1,
+      "kind": "convergent",
+      "return_target": "03_continuacao"
     }
   ]
 }

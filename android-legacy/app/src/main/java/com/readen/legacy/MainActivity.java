@@ -1069,7 +1069,12 @@ public class MainActivity extends Activity {
             panel.addView(btnToc);
         }
 
-        if (currentBook != null && (currentBook.manifest.mapAtlas != null || activeMap != null)) {
+        boolean hasAtlas = currentBook != null
+                && ((currentBook.manifest.mapAtlas != null
+                        && currentBook.manifest.mapAtlas.baseSvg != null
+                        && !currentBook.manifest.mapAtlas.baseSvg.trim().isEmpty())
+                    || activeMap != null);
+        if (hasAtlas) {
             Button btnAtlas = new Button(this);
             btnAtlas.setText("Abrir Atlas");
             btnAtlas.setOnClickListener(new View.OnClickListener() {
@@ -1159,7 +1164,11 @@ public class MainActivity extends Activity {
                     list.addView(header);
                 }
                 Button item = new Button(this);
-                item.setText(entry.title);
+                String badge = "";
+                if ("convergent".equals(entry.kind)) badge = "  [↩ Retorna]";
+                else if ("terminal".equals(entry.kind)) badge = "  [■ Final]";
+                else if ("orphan".equals(entry.kind)) badge = "  [○ Isolado]";
+                item.setText(entry.title + badge);
                 item.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                 item.setOnClickListener(new View.OnClickListener() {
                     @Override

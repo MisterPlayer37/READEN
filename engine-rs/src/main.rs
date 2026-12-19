@@ -727,4 +727,68 @@ Fim.
         let err = build_from_markdown(&md_path, &book_dir, &out_readen).unwrap_err();
         assert!(err.to_string().contains("cover scene"));
     }
+
+    #[test]
+    fn atlas_less_book_validates_with_warning_and_toc_kinds() {
+        let tmp = TempDir::new("atlas_less");
+        let book_dir = tmp.path().join("book");
+        fs::create_dir_all(&book_dir).unwrap();
+        fs::write(
+            book_dir.join("manifest.json"),
+            r#"{
+  "format_version": "0.3",
+  "id": "no-atlas",
+  "title": "No Atlas",
+  "author": "Author",
+  "entry_scene": "c1",
+  "scenes": []
+}"#,
+        )
+        .unwrap();
+
+        let md = r#"
+@cover_title: Sem Atlas
+
+## @scene c1
+@title: Cap 1
+@branch_top: Desvio -> b1
+@branch_bottom: Fim Alternativo -> b2
+
+\mapupdate{beacon}{on} Texto principal.
+
+## @scene c2
+@title: Cap 2
+@ending: true
+
+Final principal.
+
+## @scene b1
+@title: Desvio Convergente
+@next: c2
+
+Volta para c2.
+
+## @scene b2
+@title: Ramo Terminal
+@ending: true
+
+Final alternativo.
+"#;
+        let md_path = tmp.path().join("manuscript.md");
+        fs::write(&md_path, md).unwrap();
+        let out_readen = tmp.path().join("out/no_atlas.readen");
+
+        let report = build_from_markdown(&md_path, &book_dir, &out_readen)
+            .expect("atlas-less book should build");
+        assert!(report.is_ok());
+        assert!(report.warnings.iter().any(|w| w.contains("no manifest.map_atlas")));
+
+        let toc = crate::validator::build_toc(report.manifest.as_ref().unwrap(), &report.scenes);
+        let find = |id: &str| toc.entries.iter().find(|e| e.id == id).unwrap();
+        assert_eq!(find("c1").kind, "trunk");
+        assert_eq!(find("c2").kind, "terminal");
+        assert_eq!(find("b1").kind, "convergent");
+        assert_eq!(find("b1").return_target.as_deref(), Some("c2"));
+        assert_eq!(find("b2").kind, "terminal");
+    }
 }

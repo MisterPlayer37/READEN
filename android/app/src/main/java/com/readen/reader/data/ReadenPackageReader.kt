@@ -141,6 +141,8 @@ object ReadenPackageReader {
                         id = o.getString("id"),
                         title = o.getString("title"),
                         order = o.getInt("order"),
+                        kind = o.optString("kind", "trunk"),
+                        returnTarget = o.optStringOrNull("return_target"),
                     )
                 }
             }.getOrNull()
@@ -160,7 +162,15 @@ object ReadenPackageReader {
         var currentOrder = mutableListOf<String>()
         while (cursor != null && visited.add(cursor)) {
             val s = scenesById[cursor] ?: break
-            entries.add(TocEntry(id = s.id, title = s.title, order = 0))
+            val isTerm = s.isEnding || (s.next == null && s.branches.isEmpty() && s.choices.isEmpty())
+            entries.add(
+                TocEntry(
+                    id = s.id,
+                    title = s.title,
+                    order = 0,
+                    kind = if (isTerm) "terminal" else "trunk",
+                )
+            )
             currentOrder.add(s.id)
             cursor = s.next
         }
@@ -175,9 +185,23 @@ object ReadenPackageReader {
                     var bc: String? = t
                     while (bc != null && visited.add(bc)) {
                         val bs = scenesById[bc] ?: break
-                        entries.add(TocEntry(id = bs.id, title = bs.title, order = order))
+                        val nxt = bs.next
+                        val (kind, ret) = when {
+                            nxt != null && visited.contains(nxt) -> "convergent" to nxt
+                            bs.isEnding || (nxt == null && bs.branches.isEmpty() && bs.choices.isEmpty()) -> "terminal" to null
+                            else -> "branch" to null
+                        }
+                        entries.add(
+                            TocEntry(
+                                id = bs.id,
+                                title = bs.title,
+                                order = order,
+                                kind = kind,
+                                returnTarget = ret,
+                            )
+                        )
                         nextOrder.add(bs.id)
-                        bc = bs.next
+                        bc = nxt
                     }
                 }
             }

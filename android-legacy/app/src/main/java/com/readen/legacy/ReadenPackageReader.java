@@ -181,7 +181,9 @@ public final class ReadenPackageReader {
                     out.add(new ReadenModels.TocEntry(
                             o.getString("id"),
                             o.getString("title"),
-                            o.getInt("order")));
+                            o.getInt("order"),
+                            o.optString("kind", "trunk"),
+                            optStringOrNull(o, "return_target")));
                 }
                 return out;
             } catch (Exception ignored) {
@@ -203,7 +205,8 @@ public final class ReadenPackageReader {
         while (cursor != null && visited.add(cursor)) {
             ReadenModels.Scene s = scenesById.get(cursor);
             if (s == null) break;
-            entries.add(new ReadenModels.TocEntry(s.id, s.title, 0));
+            boolean isTerm = s.isEnding || (s.next == null && s.branches.isEmpty() && s.choices.isEmpty());
+            entries.add(new ReadenModels.TocEntry(s.id, s.title, 0, isTerm ? "terminal" : "trunk", null));
             currentOrder.add(s.id);
             cursor = s.next;
         }
@@ -222,7 +225,15 @@ public final class ReadenPackageReader {
                     while (bc != null && visited.add(bc)) {
                         ReadenModels.Scene bs = scenesById.get(bc);
                         if (bs == null) break;
-                        entries.add(new ReadenModels.TocEntry(bs.id, bs.title, order));
+                        String kind = "branch";
+                        String ret = null;
+                        if (bs.next != null && visited.contains(bs.next)) {
+                            kind = "convergent";
+                            ret = bs.next;
+                        } else if (bs.isEnding || (bs.next == null && bs.branches.isEmpty() && bs.choices.isEmpty())) {
+                            kind = "terminal";
+                        }
+                        entries.add(new ReadenModels.TocEntry(bs.id, bs.title, order, kind, ret));
                         nextOrder.add(bs.id);
                         bc = bs.next;
                     }
