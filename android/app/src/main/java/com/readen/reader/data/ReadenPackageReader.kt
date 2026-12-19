@@ -13,6 +13,7 @@ import com.readen.reader.model.Choice
 import com.readen.reader.model.Manifest
 import com.readen.reader.model.MapAtlas
 import com.readen.reader.model.MapUpdate
+import com.readen.reader.model.NodeStyle
 import com.readen.reader.model.Scene
 import com.readen.reader.model.ThemeTilemap
 import com.readen.reader.model.TileRect
@@ -99,7 +100,7 @@ object ReadenPackageReader {
         val manifestFile = File(rootDir, "manifest.json")
         require(manifestFile.isFile) { "Missing manifest.json in .readen package" }
         var manifest = parseManifest(JSONObject(manifestFile.readText()))
-        require(manifest.formatVersion == "0.1" || manifest.formatVersion == "0.2") {
+        require(manifest.formatVersion in setOf("0.1", "0.2", "0.3")) {
             "Unsupported format_version: ${manifest.formatVersion}"
         }
         if (manifest.themeFile != null) {
@@ -161,6 +162,10 @@ object ReadenPackageReader {
         val themeObj = json.optJSONObject("theme")
         val theme = themeObj?.let { parseTheme(it) }
 
+        val styles = LinkedHashMap<String, NodeStyle>()
+        parseStylesInto(json.optJSONObject("styles"), styles)
+        parseStylesInto(json.optJSONObject("tilemaps"), styles)
+
         return Manifest(
             formatVersion = json.getString("format_version"),
             id = json.getString("id"),
@@ -172,7 +177,40 @@ object ReadenPackageReader {
             mapAtlas = mapAtlas,
             theme = theme,
             themeFile = json.optStringOrNull("theme_file"),
+            styles = styles,
         )
+    }
+
+    private fun parseStylesInto(obj: JSONObject?, out: MutableMap<String, NodeStyle>) {
+        if (obj == null) return
+        for (styleId in obj.keys()) {
+            val sObj = obj.getJSONObject(styleId)
+            val paletteObj = sObj.optJSONObject("palette")
+            val palette = LinkedHashMap<String, String>()
+            if (paletteObj != null) {
+                for (pKey in paletteObj.keys()) {
+                    palette[pKey] = paletteObj.getString(pKey)
+                }
+            }
+            val regionsObj = sObj.optJSONObject("regions")
+            val regions = LinkedHashMap<String, TileRect>()
+            if (regionsObj != null) {
+                for (rKey in regionsObj.keys()) {
+                    val rObj = regionsObj.getJSONObject(rKey)
+                    regions[rKey] = TileRect(
+                        x = rObj.getInt("x"),
+                        y = rObj.getInt("y"),
+                        w = rObj.getInt("w"),
+                        h = rObj.getInt("h"),
+                    )
+                }
+            }
+            out[styleId] = NodeStyle(
+                tilemap = sObj.optStringOrNull("tilemap"),
+                palette = palette,
+                regions = regions,
+            )
+        }
     }
 
     private fun parseTheme(t: JSONObject): BookTheme {

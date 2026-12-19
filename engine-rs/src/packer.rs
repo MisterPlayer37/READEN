@@ -87,6 +87,11 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
     if let Some(tilemap_src) = &report.theme_tilemap_src {
         entries.insert(tilemap_src.clone());
     }
+    for style in manifest.styles.values().chain(manifest.tilemaps.values()) {
+        if let Some(tm) = &style.tilemap {
+            entries.insert(tm.clone());
+        }
+    }
     for scene in &report.scenes {
         for block in &scene.blocks {
             if let Block::Audio { src, .. } = block {

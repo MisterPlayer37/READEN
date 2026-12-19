@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.readen.reader.data.InlineTagParser
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
 import com.readen.reader.model.AudioCue
@@ -77,7 +80,9 @@ import com.readen.reader.model.Branch
 import com.readen.reader.model.BranchSlot
 import com.readen.reader.model.MapAtlas
 import com.readen.reader.model.MapUpdate
+import com.readen.reader.model.NodeStyle
 import com.readen.reader.model.Scene
+import com.readen.reader.model.TileRect
 import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
 import kotlinx.coroutines.delay
@@ -88,6 +93,7 @@ private data class ResolvedPalette(
     val background: Color,
     val text: Color,
     val accent: Color,
+    val audioBar: Color,
 )
 
 private fun parseColorOr(hex: String?, fallback: Color): Color {
@@ -95,11 +101,28 @@ private fun parseColorOr(hex: String?, fallback: Color): Color {
     return runCatching { Color(AndroidColor.parseColor(hex)) }.getOrElse { fallback }
 }
 
-private fun resolvePalette(theme: BookTheme?): ResolvedPalette = ResolvedPalette(
-    background = parseColorOr(theme?.palette?.get("background"), Color(0xFFFAF8F5)),
-    text = parseColorOr(theme?.palette?.get("text"), Color(0xFF1A1A1A)),
-    accent = parseColorOr(theme?.palette?.get("accent"), Color(0xFF8A4B38)),
-)
+private fun resolvePalette(nodeStyle: NodeStyle?, theme: BookTheme?): ResolvedPalette {
+    val bg = parseColorOr(
+        nodeStyle?.palette?.get("background") ?: theme?.palette?.get("background"),
+        Color(0xFFFAF8F5),
+    )
+    val text = parseColorOr(
+        nodeStyle?.palette?.get("text") ?: theme?.palette?.get("text"),
+        Color(0xFF1A1A1A),
+    )
+    val accent = parseColorOr(
+        nodeStyle?.palette?.get("accent") ?: theme?.palette?.get("accent"),
+        Color(0xFF8A4B38),
+    )
+    val audioBar = parseColorOr(
+        nodeStyle?.palette?.get("audio_bar")
+            ?: nodeStyle?.palette?.get("surface")
+            ?: theme?.palette?.get("audio_bar")
+            ?: theme?.palette?.get("surface"),
+        bg.copy(alpha = 0.85f),
+    )
+    return ResolvedPalette(background = bg, text = text, accent = accent, audioBar = audioBar)
+}
 
 private fun resolveFontFamily(key: String): FontFamily = when (key) {
     "serif" -> FontFamily.Serif
@@ -109,29 +132,53 @@ private fun resolveFontFamily(key: String): FontFamily = when (key) {
 
 private data class SlicedThemeTiles(
     val background: ImageBitmap? = null,
-    val button: ImageBitmap? = null,
+    val branchTop: ImageBitmap? = null,
+    val branchBottom: ImageBitmap? = null,
+    val audioBar: ImageBitmap? = null,
     val frame: ImageBitmap? = null,
 )
 
-private fun loadSlicedTiles(bookRoot: File?, theme: BookTheme?): SlicedThemeTiles {
-    val tm = theme?.tilemap ?: return SlicedThemeTiles()
-    if (bookRoot == null) return SlicedThemeTiles()
-    val file = ReadenPackageReader.resolveAssetFile(bookRoot, tm.src)
-    if (!file.isFile) return SlicedThemeTiles()
-    val sheet = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
-        ?: return SlicedThemeTiles()
+private fun sliceRegion(sheet: Bitmap?, regions: Map<String, TileRect>, name: String): ImageBitmap? {
+    if (sheet == null) return null
+    val r = regions[name] ?: return null
+    if (r.w <= 0 || r.h <= 0) return null
+    if (r.x < 0 || r.y < 0 || r.x + r.w > sheet.width || r.y + r.h > sheet.height) return null
+    return runCatching { Bitmap.createBitmap(sheet, r.x, r.y, r.w, r.h).asImageBitmap() }.getOrNull()
+}
 
-    fun slice(name: String): ImageBitmap? {
-        val r = tm.regions[name] ?: return null
-        if (r.w <= 0 || r.h <= 0) return null
-        if (r.x < 0 || r.y < 0 || r.x + r.w > sheet.width || r.y + r.h > sheet.height) return null
-        return runCatching { Bitmap.createBitmap(sheet, r.x, r.y, r.w, r.h).asImageBitmap() }.getOrNull()
+private fun loadSlicedTiles(bookRoot: File?, nodeStyle: NodeStyle?, theme: BookTheme?): SlicedThemeTiles {
+    if (bookRoot == null) return SlicedThemeTiles()
+
+    val styleSheet = nodeStyle?.tilemap?.let { path ->
+        val f = ReadenPackageReader.resolveAssetFile(bookRoot, path)
+        if (f.isFile) runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() else null
     }
+    val styleRegions = nodeStyle?.regions ?: emptyMap()
+
+    val themeTm = theme?.tilemap
+    val themeSheet = themeTm?.src?.let { path ->
+        val f = ReadenPackageReader.resolveAssetFile(bookRoot, path)
+        if (f.isFile) runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() else null
+    }
+    val themeRegions = themeTm?.regions ?: emptyMap()
+
+    val bg = sliceRegion(styleSheet, styleRegions, "bg")
+        ?: sliceRegion(styleSheet, styleRegions, "background")
+        ?: sliceRegion(themeSheet, themeRegions, "background")
+    val branchTop = sliceRegion(styleSheet, styleRegions, "branch_top")
+        ?: sliceRegion(themeSheet, themeRegions, "button")
+    val branchBottom = sliceRegion(styleSheet, styleRegions, "branch_bottom")
+        ?: branchTop
+    val audioBar = sliceRegion(styleSheet, styleRegions, "audio_bar")
+    val frame = sliceRegion(styleSheet, styleRegions, "frame")
+        ?: sliceRegion(themeSheet, themeRegions, "frame")
 
     return SlicedThemeTiles(
-        background = slice("background"),
-        button = slice("button"),
-        frame = slice("frame"),
+        background = bg,
+        branchTop = branchTop,
+        branchBottom = branchBottom,
+        audioBar = audioBar,
+        frame = frame,
     )
 }
 
@@ -160,9 +207,21 @@ fun ReaderScreen(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showAtlas by remember { mutableStateOf(false) }
-    val palette = remember(book?.manifest?.theme) { resolvePalette(book?.manifest?.theme) }
-    val tiles = remember(book?.rootDir, book?.manifest?.theme) {
-        loadSlicedTiles(book?.rootDir, book?.manifest?.theme)
+
+    val currentScene = if (book != null && state != null) book.scenesById[state.currentSceneId] else null
+    val activeStyleId = remember(currentScene) {
+        currentScene?.blocks?.firstNotNullOfOrNull { block ->
+            if (block is Block.Text) InlineTagParser.parse(block.text).styleId else null
+        }
+    }
+    val activeNodeStyle = remember(book?.manifest, activeStyleId) {
+        activeStyleId?.let { book?.manifest?.styles?.get(it) }
+    }
+    val palette = remember(activeNodeStyle, book?.manifest?.theme) {
+        resolvePalette(activeNodeStyle, book?.manifest?.theme)
+    }
+    val tiles = remember(book?.rootDir, activeNodeStyle, book?.manifest?.theme) {
+        loadSlicedTiles(book?.rootDir, activeNodeStyle, book?.manifest?.theme)
     }
 
     Surface(
@@ -579,20 +638,37 @@ private fun NodeReaderBody(
                 for (block in scene.blocks) {
                     when (block) {
                         is Block.Text -> {
-                            Text(
-                                text = block.text,
-                                fontSize = prefs.fontSizeSp.sp,
-                                fontFamily = fontFamily,
-                                textAlign = textAlign,
-                                lineHeight = (prefs.fontSizeSp * 1.45f).sp,
-                                color = palette.text,
-                            )
+                            val parsed = remember(block.text) { InlineTagParser.parse(block.text) }
+                            if (parsed.cleanText.isNotEmpty()) {
+                                Text(
+                                    text = parsed.cleanText,
+                                    fontSize = prefs.fontSizeSp.sp,
+                                    fontFamily = fontFamily,
+                                    textAlign = textAlign,
+                                    lineHeight = (prefs.fontSizeSp * 1.45f).sp,
+                                    color = palette.text,
+                                )
+                            }
+                            if (prefs.showAudioBlocks) {
+                                for (inlineCue in parsed.audioCues) {
+                                    SlimAudioPill(
+                                        cue = inlineCue,
+                                        bookRoot = book.rootDir,
+                                        palette = palette,
+                                        audioBarTile = tiles.audioBar,
+                                        audioController = audioController,
+                                        showTranscript = prefs.showTranscripts,
+                                    )
+                                }
+                            }
                         }
                         is Block.Audio -> {
                             if (prefs.showAudioBlocks) {
                                 SlimAudioPill(
                                     cue = block.cue,
                                     bookRoot = book.rootDir,
+                                    palette = palette,
+                                    audioBarTile = tiles.audioBar,
                                     audioController = audioController,
                                     showTranscript = prefs.showTranscripts,
                                 )
@@ -652,77 +728,93 @@ private fun NodeReaderBody(
             )
         }
 
-        // Discreet icon-only top branch triggers in safe-area slot
-        if (branches.isNotEmpty()) {
-            TopBranchIconsBar(
-                branches = branches,
+        // Full-width top/bottom branch touch zones (icon-only, respecting safe insets)
+        val topBranch = branches.firstOrNull { it.slot == BranchSlot.TOP } ?: branches.firstOrNull()
+        val bottomBranches = if (branches.size > 1) {
+            branches.filter { it != topBranch }
+        } else {
+            emptyList()
+        }
+
+        if (topBranch != null) {
+            FullWidthBranchTouchZone(
+                branch = topBranch,
                 flags = state.flags,
                 freeMode = state.freeMode,
-                buttonTile = tiles.button,
-                onSelectBranch = onSelectBranch,
+                tile = tiles.branchTop,
+                glyph = "«",
+                onClick = { onSelectBranch(topBranch) },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.displayCutout)
-                    .padding(top = 6.dp),
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.displayCutout),
             )
+        }
+
+        if (bottomBranches.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+            ) {
+                for (branch in bottomBranches) {
+                    FullWidthBranchTouchZone(
+                        branch = branch,
+                        flags = state.flags,
+                        freeMode = state.freeMode,
+                        tile = tiles.branchBottom,
+                        glyph = "»",
+                        onClick = { onSelectBranch(branch) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TopBranchIconsBar(
-    branches: List<Branch>,
+private fun FullWidthBranchTouchZone(
+    branch: Branch,
     flags: Set<String>,
     freeMode: Boolean,
-    buttonTile: ImageBitmap? = null,
-    onSelectBranch: (Branch) -> Unit,
+    tile: ImageBitmap? = null,
+    glyph: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        branches.forEachIndexed { idx, branch ->
-            val missingFlags = branch.requireFlags.filterNot { flags.contains(it) }
-            val timeLocked = branch.timeGate != null && !(freeMode && branch.timeGate.freeModeAllowed)
-            val locked = missingFlags.isNotEmpty() || timeLocked
-            val glyph = when {
-                locked -> "⊘"
-                idx == 0 -> "«"
-                else -> "»"
-            }
+    val missingFlags = branch.requireFlags.filterNot { flags.contains(it) }
+    val timeLocked = branch.timeGate != null && !(freeMode && branch.timeGate.freeModeAllowed)
+    val locked = missingFlags.isNotEmpty() || timeLocked
+    val displayGlyph = if (locked) "⊘" else glyph
 
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (locked) BlueZoneBg.copy(alpha = 0.5f) else BlueZoneBg.copy(alpha = 0.9f),
-                border = BorderStroke(
-                    1.dp,
-                    if (locked) BlueZoneBorder.copy(alpha = 0.3f) else BlueZoneBorder.copy(alpha = 0.85f),
-                ),
-                modifier = Modifier
-                    .height(34.dp)
-                    .width(46.dp)
-                    .then(if (!locked) Modifier.clickable { onSelectBranch(branch) } else Modifier),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (buttonTile != null && !locked) {
-                        Image(
-                            bitmap = buttonTile,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            alpha = 0.4f,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    }
-                    Text(
-                        text = glyph,
-                        color = if (locked) BlueZoneBorder.copy(alpha = 0.45f) else BlueZoneBorder,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+    Surface(
+        color = if (locked) BlueZoneBg.copy(alpha = 0.45f) else BlueZoneBg.copy(alpha = 0.85f),
+        border = BorderStroke(
+            0.5.dp,
+            if (locked) BlueZoneBorder.copy(alpha = 0.25f) else BlueZoneBorder.copy(alpha = 0.6f),
+        ),
+        modifier = modifier
+            .height(44.dp)
+            .then(if (!locked) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (tile != null && !locked) {
+                Image(
+                    bitmap = tile,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.85f,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
+            Text(
+                text = displayGlyph,
+                color = if (locked) BlueZoneBorder.copy(alpha = 0.4f) else BlueZoneBorder,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }
@@ -773,6 +865,8 @@ private fun EmptyBookView(
 private fun SlimAudioPill(
     cue: AudioCue,
     bookRoot: File,
+    palette: ResolvedPalette,
+    audioBarTile: ImageBitmap? = null,
     audioController: AudioPlayerController,
     showTranscript: Boolean,
 ) {
@@ -788,36 +882,61 @@ private fun SlimAudioPill(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = palette.audioBar,
+            border = BorderStroke(0.5.dp, palette.accent.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TextButton(
-                    onClick = {
-                        audioController.toggle(
-                            file = file,
-                            src = cue.src,
-                            looping = cue.mode == AudioMode.AMBIENT,
-                        )
-                    },
-                    enabled = exists,
-                ) {
-                    Text(if (isPlaying) "❚❚" else "▶", fontSize = 14.sp)
+            Box {
+                if (audioBarTile != null) {
+                    Image(
+                        bitmap = audioBarTile,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.55f,
+                        modifier = Modifier.matchParentSize(),
+                    )
                 }
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TextButton(
+                        onClick = {
+                            audioController.toggle(
+                                file = file,
+                                src = cue.src,
+                                looping = cue.mode == AudioMode.AMBIENT,
+                            )
+                        },
+                        enabled = exists,
+                    ) {
+                        Text(
+                            text = if (isPlaying) "❚❚" else "▶",
+                            fontSize = 14.sp,
+                            color = palette.text,
+                        )
+                    }
 
-                Slider(
-                    value = progress,
-                    onValueChange = { if (isPlaying) audioController.seekTo(it) },
-                    enabled = isPlaying && audioController.durationMs > 0,
-                    modifier = Modifier.weight(1f),
-                )
+                    Slider(
+                        value = progress,
+                        onValueChange = { if (isPlaying) audioController.seekTo(it) },
+                        enabled = isPlaying && audioController.durationMs > 0,
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
+                            inactiveTrackColor = palette.text.copy(alpha = 0.25f),
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
 
-                TextButton(onClick = { audioController.toggleMute() }) {
-                    Text(if (audioController.isMuted) "🔇" else "🔊", fontSize = 14.sp)
+                    TextButton(onClick = { audioController.toggleMute() }) {
+                        Text(
+                            text = if (audioController.isMuted) "🔇" else "🔊",
+                            fontSize = 14.sp,
+                            color = palette.text,
+                        )
+                    }
                 }
             }
         }
@@ -826,6 +945,7 @@ private fun SlimAudioPill(
             Text(
                 text = cue.transcript,
                 style = MaterialTheme.typography.bodySmall,
+                color = palette.text.copy(alpha = 0.8f),
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
         }

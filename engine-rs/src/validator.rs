@@ -67,9 +67,12 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
         }
     };
 
-    if manifest.format_version != "0.1" && manifest.format_version != "0.2" {
+    if manifest.format_version != "0.1"
+        && manifest.format_version != "0.2"
+        && manifest.format_version != "0.3"
+    {
         report.errors.push(format!(
-            "manifest.json: unsupported format_version '{}' (expected '0.1' or '0.2')",
+            "manifest.json: unsupported format_version '{}' (expected '0.1', '0.2', or '0.3')",
             manifest.format_version
         ));
     }
@@ -117,6 +120,24 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
                         }
                     }
                 },
+            }
+        }
+    }
+
+    for (style_id, style) in manifest.styles.iter().chain(manifest.tilemaps.iter()) {
+        if let Some(tm_path) = &style.tilemap {
+            check_asset_exists(
+                book_dir,
+                tm_path,
+                &format!("manifest.styles.{style_id}.tilemap"),
+                &mut report.errors,
+            );
+        }
+        for (region_name, rect) in &style.regions {
+            if rect.w == 0 || rect.h == 0 {
+                report.errors.push(format!(
+                    "manifest.styles.{style_id}.regions.{region_name}: must have w > 0 and h > 0"
+                ));
             }
         }
     }
@@ -215,7 +236,15 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
                         }
                     },
                 },
-                Block::Text { .. } => {}
+                Block::Text { text } => {
+                    validate_inline_tags(
+                        text,
+                        &scene.id,
+                        book_dir,
+                        &manifest,
+                        &mut report.errors,
+                    );
+                }
             }
         }
 
@@ -313,4 +342,95 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
     report.manifest = Some(manifest);
     report.scenes = ordered_scenes;
     report
+}
+
+fn validate_inline_tags(
+    text: &str,
+    scene_id: &str,
+    book_dir: &Path,
+    manifest: &Manifest,
+    errors: &mut Vec<String>,
+) {
+    let mut rest = text;
+    while let Some(pos) = rest.find('@') {
+        let after_at = &rest[pos + 1..];
+        let Some(open_paren) = after_at.find('(') else {
+            break;
+        };
+        let tag_name = &after_at[..open_paren];
+        let is_known_tag = matches!(tag_name, "style" | "map" | "audio");
+        if !is_known_tag {
+            rest = &after_at[open_paren + 1..];
+            continue;
+        }
+        let args_start = &after_at[open_paren + 1..];
+        let Some(close_paren) = args_start.find(')') else {
+            errors.push(format!("scene '{scene_id}': unclosed @{tag_name}(...) tag"));
+            break;
+        };
+        let args_raw = &args_start[..close_paren];
+        let parts: Vec<&str> = args_raw.split(',').map(str::trim).collect();
+
+        match tag_name {
+            "style" => {
+                let id = parts.first().copied().unwrap_or("");
+                if id.is_empty()
+                    || (!manifest.styles.contains_key(id) && !manifest.tilemaps.contains_key(id))
+                {
+                    errors.push(format!(
+                        "scene '{scene_id}': @style({id}) references unknown style/tilemap"
+                    ));
+                }
+            }
+            "map" => {
+                if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() {
+                    errors.push(format!(
+                        "scene '{scene_id}': @map({args_raw}) requires (entity_id, asset_state)"
+                    ));
+                } else {
+                    let (entity_id, asset_state) = (parts[0], parts[1]);
+                    match &manifest.map_atlas {
+                        None => errors.push(format!(
+                            "scene '{scene_id}': @map({entity_id}, {asset_state}) requires manifest.map_atlas"
+                        )),
+                        Some(atlas) => match atlas.entities.get(entity_id) {
+                            None => errors.push(format!(
+                                "scene '{scene_id}': @map references unknown entity_id '{entity_id}'"
+                            )),
+                            Some(ent) => {
+                                if !ent.states.contains_key(asset_state) {
+                                    errors.push(format!(
+                                        "scene '{scene_id}': @map references unknown asset_state '{asset_state}' on entity '{entity_id}'"
+                                    ));
+                                }
+                            }
+                        },
+                    }
+                }
+            }
+            "audio" => {
+                if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() {
+                    errors.push(format!(
+                        "scene '{scene_id}': @audio({args_raw}) requires (src, mode)"
+                    ));
+                } else {
+                    let (src, mode) = (parts[0], parts[1]);
+                    if !matches!(mode, "ambient" | "voice" | "sfx") {
+                        errors.push(format!(
+                            "scene '{scene_id}': @audio invalid mode '{mode}' (expected ambient|voice|sfx)"
+                        ));
+                    }
+                    check_asset_exists(
+                        book_dir,
+                        src,
+                        &format!("scene '{scene_id}' @audio tag"),
+                        errors,
+                    );
+                }
+            }
+            _ => {}
+        }
+
+        rest = &args_start[close_paren + 1..];
+    }
 }

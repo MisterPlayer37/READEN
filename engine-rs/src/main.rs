@@ -348,4 +348,69 @@ mod tests {
         let ok_report = validate_book(&book_dir);
         assert!(ok_report.is_ok(), "expected ok: {:?}", ok_report.errors);
     }
+
+    #[test]
+    fn v03_inline_tags_validate_and_catch_unknown_style() {
+        let tmp = TempDir::new("v03_tags");
+        let book_dir = tmp.path().join("book");
+        write_v02_book(&book_dir, "tower_alquimist", "tower_alquimist_destroyed");
+        fs::create_dir_all(book_dir.join("assets/theme")).unwrap();
+        fs::create_dir_all(book_dir.join("assets/audio")).unwrap();
+        fs::write(book_dir.join("assets/theme/t1.png"), b"PNG_DUMMY").unwrap();
+        fs::write(book_dir.join("assets/audio/sfx.wav"), b"WAV_DUMMY").unwrap();
+
+        let manifest_v03 = r##"{
+  "format_version": "0.3",
+  "id": "v03-tags",
+  "title": "V0.3 Tags",
+  "author": "Tester",
+  "entry_scene": "a",
+  "scenes": ["scenes/a.json", "scenes/b.json"],
+  "styles": {
+    "tile_map_1": {
+      "tilemap": "assets/theme/t1.png",
+      "palette": { "background": "#FAF8F5", "text": "#1A1A1A" },
+      "regions": {
+        "bg": { "x": 0, "y": 0, "w": 64, "h": 64 },
+        "branch_top": { "x": 64, "y": 0, "w": 64, "h": 24 }
+      }
+    }
+  },
+  "map_atlas": {
+    "base_svg": "assets/maps/atlas.svg",
+    "entities": {
+      "tower_alquimist": {
+        "x": 100,
+        "y": 50,
+        "states": {
+          "intact": "assets/maps/intact.svg",
+          "tower_alquimist_destroyed": "assets/maps/destroyed.svg"
+        }
+      }
+    }
+  }
+}"##;
+        fs::write(book_dir.join("manifest.json"), manifest_v03).unwrap();
+
+        let scene_a_ok = r#"{
+  "id": "a",
+  "title": "A",
+  "blocks": [{ "type": "text", "text": "@style(tile_map_1) @audio(assets/audio/sfx.wav, sfx) @map(tower_alquimist, intact) Start." }],
+  "next": "b"
+}"#;
+        fs::write(book_dir.join("scenes/a.json"), scene_a_ok).unwrap();
+        let ok = validate_book(&book_dir);
+        assert!(ok.is_ok(), "expected v0.3 ok: {:?}", ok.errors);
+
+        let scene_a_bad = r#"{
+  "id": "a",
+  "title": "A",
+  "blocks": [{ "type": "text", "text": "@style(missing_style) Start." }],
+  "next": "b"
+}"#;
+        fs::write(book_dir.join("scenes/a.json"), scene_a_bad).unwrap();
+        let bad = validate_book(&book_dir);
+        assert!(!bad.is_ok());
+        assert!(bad.errors.iter().any(|e| e.contains("missing_style")));
+    }
 }

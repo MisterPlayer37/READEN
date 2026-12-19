@@ -1,5 +1,5 @@
 {
-  "format_version": "0.2",
+  "format_version": "0.3",
   "id": "demo-torre-cinzas",
   "title": "A Torre de Cinzas",
   "author": "READEN",
@@ -42,5 +42,37 @@
       "accent": "#8A4B38"
     },
     "fallback_style": "default"
+  },
+  "styles": {
+    "tile_map_1": {
+      "tilemap": "assets/theme/tilemap_1.png",
+      "palette": {
+        "background": "#ECE8DF",
+        "text": "#1D1B18",
+        "accent": "#5A4A3A",
+        "audio_bar": "#DFD9CC"
+      },
+      "regions": {
+        "bg": { "x": 0, "y": 0, "w": 64, "h": 64 },
+        "branch_top": { "x": 64, "y": 0, "w": 64, "h": 32 },
+        "branch_bottom": { "x": 64, "y": 32, "w": 64, "h": 32 },
+        "audio_bar": { "x": 0, "y": 64, "w": 128, "h": 32 }
+      }
+    },
+    "tile_map_castle_3": {
+      "tilemap": "assets/theme/tilemap_castle_3.png",
+      "palette": {
+        "background": "#2A1818",
+        "text": "#F5E9E2",
+        "accent": "#E05A2B",
+        "audio_bar": "#3E2422"
+      },
+      "regions": {
+        "bg": { "x": 0, "y": 0, "w": 64, "h": 64 },
+        "branch_top": { "x": 64, "y": 0, "w": 64, "h": 32 },
+        "branch_bottom": { "x": 64, "y": 32, "w": 64, "h": 32 },
+        "audio_bar": { "x": 0, "y": 64, "w": 128, "h": 32 }
+      }
+    }
   }
 }

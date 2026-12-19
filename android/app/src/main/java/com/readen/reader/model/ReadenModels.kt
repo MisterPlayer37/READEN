@@ -11,6 +11,13 @@ data class Manifest(
     val mapAtlas: MapAtlas? = null,
     val theme: BookTheme? = null,
     val themeFile: String? = null,
+    val styles: Map<String, NodeStyle> = emptyMap(),
+)
+
+data class NodeStyle(
+    val tilemap: String? = null,
+    val palette: Map<String, String> = emptyMap(),
+    val regions: Map<String, TileRect> = emptyMap(),
 )
 
 data class Assets(

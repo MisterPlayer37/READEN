@@ -4,7 +4,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "O vento corta os arcos de pedra na entrada da Torre de Cinzas. A noite se aproxima rápido."
+      "text": "@style(tile_map_1) O vento corta os arcos de pedra na entrada da Torre de Cinzas. A noite se aproxima rápido."
     },
     {
       "type": "audio",

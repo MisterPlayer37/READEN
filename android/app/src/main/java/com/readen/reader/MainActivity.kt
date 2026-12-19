@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.readen.reader.data.InlineTagParser
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.ReadenPackageReader
 import com.readen.reader.model.Block
@@ -84,8 +85,14 @@ class MainActivity : ComponentActivity() {
 
                     val nextEntityStates = current.entityStates.toMutableMap()
                     for (block in scene.blocks) {
-                        if (block is Block.MapUpdate) {
-                            nextEntityStates[block.entityId] = block.assetState
+                        when (block) {
+                            is Block.MapUpdate -> nextEntityStates[block.entityId] = block.assetState
+                            is Block.Text -> {
+                                for ((entityId, assetState) in InlineTagParser.parse(block.text).mapUpdates) {
+                                    nextEntityStates[entityId] = assetState
+                                }
+                            }
+                            is Block.Audio -> {}
                         }
                     }
 

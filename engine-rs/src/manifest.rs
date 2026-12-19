@@ -18,6 +18,20 @@ pub struct Manifest {
     pub theme: Option<Theme>,
     #[serde(default)]
     pub theme_file: Option<String>,
+    #[serde(default)]
+    pub styles: BTreeMap<String, NodeStyle>,
+    #[serde(default)]
+    pub tilemaps: BTreeMap<String, NodeStyle>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct NodeStyle {
+    #[serde(default)]
+    pub tilemap: Option<String>,
+    #[serde(default)]
+    pub palette: BTreeMap<String, String>,
+    #[serde(default)]
+    pub regions: BTreeMap<String, TileRect>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

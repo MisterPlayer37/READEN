@@ -5,12 +5,7 @@
   "blocks": [
     {
       "type": "text",
-      "text": "Ao alcançar o cume, o farol de brasas se acende e a torre do alquimista desaba em chamas contra o céu noturno."
-    },
-    {
-      "type": "map_update",
-      "entity_id": "tower_alquimist",
-      "asset_state": "tower_alquimist_destroyed"
+      "text": "@style(tile_map_castle_3) @map(tower_alquimist, tower_alquimist_destroyed) Ao alcançar o cume, o farol de brasas se acende e a torre do alquimista desaba em chamas contra o céu noturno."
     }
   ],
   "is_ending": true
