@@ -438,6 +438,30 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static ReadenModels.NodeStyle resolveBuiltInStyle(String styleId) {
+        ReadenModels.NodeStyle ns = new ReadenModels.NodeStyle();
+        if ("paper".equals(styleId)) {
+            ns.palette.put("background", "#FAF8F5");
+            ns.palette.put("text", "#1A1A1A");
+            ns.palette.put("accent", "#8A4B38");
+            ns.palette.put("audio_bar", "#EDE8DF");
+            return ns;
+        } else if ("night".equals(styleId)) {
+            ns.palette.put("background", "#14171C");
+            ns.palette.put("text", "#E6E8EC");
+            ns.palette.put("accent", "#81A1C1");
+            ns.palette.put("audio_bar", "#21262E");
+            return ns;
+        } else if ("high_contrast".equals(styleId)) {
+            ns.palette.put("background", "#000000");
+            ns.palette.put("text", "#FFFFFF");
+            ns.palette.put("accent", "#FFD600");
+            ns.palette.put("audio_bar", "#1A1A1A");
+            return ns;
+        }
+        return null;
+    }
+
     private static int parseColorOr(String hex, int fallback) {
         if (hex == null || hex.trim().isEmpty()) return fallback;
         try {
@@ -515,9 +539,13 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        ReadenModels.NodeStyle nodeStyle = activeStyleId != null
-                ? currentBook.manifest.styles.get(activeStyleId)
-                : null;
+        ReadenModels.NodeStyle nodeStyle = null;
+        if (activeStyleId != null) {
+            nodeStyle = currentBook.manifest.styles.get(activeStyleId);
+            if (nodeStyle == null) {
+                nodeStyle = resolveBuiltInStyle(activeStyleId);
+            }
+        }
         ReadenModels.BookTheme theme = currentBook.manifest.theme;
 
         int bgColor = parseColorOr(

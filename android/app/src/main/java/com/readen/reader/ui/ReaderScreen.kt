@@ -113,6 +113,34 @@ private fun parseColorOr(hex: String?, fallback: Color): Color {
     return runCatching { Color(AndroidColor.parseColor(hex)) }.getOrElse { fallback }
 }
 
+private fun resolveBuiltInStyle(styleId: String?): NodeStyle? = when (styleId) {
+    "paper" -> NodeStyle(
+        palette = mapOf(
+            "background" to "#FAF8F5",
+            "text" to "#1A1A1A",
+            "accent" to "#8A4B38",
+            "audio_bar" to "#EDE8DF",
+        )
+    )
+    "night" -> NodeStyle(
+        palette = mapOf(
+            "background" to "#14171C",
+            "text" to "#E6E8EC",
+            "accent" to "#81A1C1",
+            "audio_bar" to "#21262E",
+        )
+    )
+    "high_contrast" -> NodeStyle(
+        palette = mapOf(
+            "background" to "#000000",
+            "text" to "#FFFFFF",
+            "accent" to "#FFD600",
+            "audio_bar" to "#1A1A1A",
+        )
+    )
+    else -> null
+}
+
 private fun resolvePalette(nodeStyle: NodeStyle?, theme: BookTheme?): ResolvedPalette {
     val bg = parseColorOr(
         nodeStyle?.palette?.get("background") ?: theme?.palette?.get("background"),
@@ -238,7 +266,7 @@ fun ReaderScreen(
         }
     }
     val activeNodeStyle = remember(book?.manifest, activeStyleId) {
-        activeStyleId?.let { book?.manifest?.styles?.get(it) }
+        activeStyleId?.let { book?.manifest?.styles?.get(it) ?: resolveBuiltInStyle(it) }
     }
     val palette = remember(activeNodeStyle, book?.manifest?.theme) {
         resolvePalette(activeNodeStyle, book?.manifest?.theme)

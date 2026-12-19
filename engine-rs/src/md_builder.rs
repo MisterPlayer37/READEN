@@ -304,3 +304,55 @@ pub fn build_from_markdown(
 
     pack_book(book_dir, out_file)
 }
+
+pub fn init_book(book_dir: &Path) -> Result<()> {
+    fs::create_dir_all(book_dir.join("assets/audio"))?;
+    fs::create_dir_all(book_dir.join("assets/images"))?;
+    fs::create_dir_all(book_dir.join("scenes"))?;
+
+    let dir_name = book_dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("my-readen-book");
+
+    let manifest = format!(
+        r#"{{
+  "format_version": "0.3",
+  "id": "{dir_name}",
+  "title": "Novo Livro READEN",
+  "author": "Autor",
+  "entry_scene": "cover",
+  "compat_lenient": true,
+  "scenes": []
+}}
+"#
+    );
+    fs::write(book_dir.join("manifest.json"), manifest)?;
+
+    let manuscript = r#"@cover_title: Novo Livro READEN
+@cover_subtitle: Rascunho Inicial
+@cover_author: Autor
+@cover_style: paper
+
+## @scene 01_inicio
+@title: Capítulo 1 — Início
+@next: 03_final
+@branch_top: Explorar desvio -> 02_desvio
+
+\style{paper} Escreva aqui o início da sua história. Toque na borda direita para avançar ou na faixa superior para o desvio.
+
+## @scene 02_desvio
+@title: Desvio Opcional
+
+\style{night} Esta cena secundária retorna automaticamente ao capítulo final.
+
+## @scene 03_final
+@title: Capítulo Final
+@ending: true
+
+\style{high_contrast} Fim do modelo inicial. Edite manuscript.md e compile com readen-cli build-md.
+"#;
+    fs::write(book_dir.join("manuscript.md"), manuscript)?;
+    Ok(())
+}

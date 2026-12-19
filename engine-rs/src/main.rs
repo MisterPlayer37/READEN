@@ -10,7 +10,7 @@ use std::process;
 
 use anyhow::{Result, bail};
 
-use crate::md_builder::build_from_markdown;
+use crate::md_builder::{build_from_markdown, init_book};
 use crate::packer::{inspect_package, pack_book};
 use crate::validator::{ValidationReport, validate_book};
 
@@ -30,10 +30,17 @@ fn print_report(report: &ValidationReport) {
 
 fn run(args: &[String]) -> Result<()> {
     let Some(cmd) = args.get(1).map(String::as_str) else {
-        bail!("usage: readen-cli <validate|pack|inspect|build-md> ...");
+        bail!("usage: readen-cli <init|validate|pack|inspect|build-md> ...");
     };
 
     match cmd {
+        "init" => {
+            let book_dir = args
+                .get(2)
+                .ok_or_else(|| anyhow::anyhow!("usage: readen-cli init <book_dir>"))?;
+            init_book(Path::new(book_dir))?;
+            println!("initialized READEN book in {book_dir}");
+        }
         "validate" => {
             let book_dir = args
                 .get(2)
@@ -790,5 +797,25 @@ Final alternativo.
         assert_eq!(find("b1").kind, "convergent");
         assert_eq!(find("b1").return_target.as_deref(), Some("c2"));
         assert_eq!(find("b2").kind, "terminal");
+    }
+
+    #[test]
+    fn init_scaffolds_valid_book_with_builtin_themes() {
+        let tmp = TempDir::new("init_book");
+        let book_dir = tmp.path().join("sample-book");
+        init_book(&book_dir).expect("init should succeed");
+        assert!(book_dir.join("manifest.json").is_file());
+        assert!(book_dir.join("manuscript.md").is_file());
+
+        let out_readen = tmp.path().join("out/sample.readen");
+        let report = build_from_markdown(
+            &book_dir.join("manuscript.md"),
+            &book_dir,
+            &out_readen,
+        )
+        .expect("build-md on init output should succeed");
+        assert!(report.is_ok(), "errors: {:?}", report.errors);
+        assert!(report.warnings.is_empty(), "warnings: {:?}", report.warnings);
+        assert!(out_readen.is_file());
     }
 }

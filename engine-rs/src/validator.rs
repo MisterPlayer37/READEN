@@ -151,6 +151,7 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
             );
         }
         if let Some(st) = &cover.style
+            && !is_builtin_style(st)
             && !manifest.styles.contains_key(st)
             && !manifest.tilemaps.contains_key(st)
         {
@@ -499,9 +500,15 @@ pub fn build_toc(manifest: &Manifest, scenes: &[Scene]) -> Toc {
     Toc { entries }
 }
 
+fn is_builtin_style(id: &str) -> bool {
+    matches!(id, "paper" | "night" | "high_contrast")
+}
+
 fn validate_style_ref(id: &str, scene_id: &str, manifest: &Manifest, errors: &mut Vec<String>) {
     if id.is_empty()
-        || (!manifest.styles.contains_key(id) && !manifest.tilemaps.contains_key(id))
+        || (!is_builtin_style(id)
+            && !manifest.styles.contains_key(id)
+            && !manifest.tilemaps.contains_key(id))
     {
         errors.push(format!(
             "scene '{scene_id}': style '{id}' references unknown style/tilemap"
