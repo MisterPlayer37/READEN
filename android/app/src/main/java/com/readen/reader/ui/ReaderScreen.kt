@@ -8,6 +8,7 @@ import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,12 +50,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -63,6 +66,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -545,50 +551,34 @@ private fun NodeReaderBody(
     }
     val textAlign = if (prefs.justifyText) TextAlign.Justify else TextAlign.Start
 
+    var rootTopLeft by remember(scene.id) { mutableStateOf(Offset.Zero) }
+    val audioBounds = remember(scene.id) { mutableStateMapOf<String, Rect>() }
+    val branchBounds = remember(scene.id) { mutableStateMapOf<String, Rect>() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(nestedScrollConn),
+            .nestedScroll(nestedScrollConn)
+            .onGloballyPositioned { rootTopLeft = it.positionInRoot() }
+            .pointerInput(scene.id, canGoBack, nextTarget) {
+                detectTapGestures { offset ->
+                    val rootTap = rootTopLeft + offset
+                    val inProtected = audioBounds.values.any { it.contains(rootTap) } ||
+                        branchBounds.values.any { it.contains(rootTap) }
+                    if (!inProtected) {
+                        if (offset.x < size.width * 0.20f && canGoBack) {
+                            onBack()
+                        } else if (offset.x > size.width * 0.60f && nextTarget != null) {
+                            onNext(nextTarget)
+                        }
+                    }
+                }
+            },
     ) {
-        // Invisible left edge zone (0.0..0.20): linear back (underneath interactive controls)
-        if (canGoBack) {
-            val backInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth(0.20f)
-                    .fillMaxHeight()
-                    .zIndex(0f)
-                    .clickable(
-                        interactionSource = backInteraction,
-                        indication = null,
-                        onClick = onBack,
-                    ),
-            )
-        }
-
-        // Invisible right edge zone (0.60..1.0): linear forward (next) (underneath interactive controls)
-        if (nextTarget != null) {
-            val nextInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxWidth(0.40f)
-                    .fillMaxHeight()
-                    .zIndex(0f)
-                    .clickable(
-                        interactionSource = nextInteraction,
-                        indication = null,
-                        onClick = { onNext(nextTarget) },
-                    ),
-            )
-        }
-
-        // Center reading area (above touch zones so audio/interactive controls consume taps)
+        // Center reading area
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .zIndex(1f)
                 .pointerInput(scene.id) {
                     var dragY = 0f
                     detectVerticalDragGestures(
@@ -686,7 +676,7 @@ private fun NodeReaderBody(
                                 )
                             }
                             if (prefs.showAudioBlocks) {
-                                for (inlineCue in parsed.audioCues) {
+                                parsed.audioCues.forEachIndexed { idx, inlineCue ->
                                     SlimAudioPill(
                                         cue = inlineCue,
                                         bookRoot = book.rootDir,
@@ -694,6 +684,9 @@ private fun NodeReaderBody(
                                         audioBarTile = tiles.audioBar,
                                         audioController = audioController,
                                         showTranscript = prefs.showTranscripts,
+                                        onBoundsChanged = { rect ->
+                                            audioBounds["inline_${idx}_${inlineCue.src}"] = rect
+                                        },
                                     )
                                 }
                             }
@@ -707,6 +700,9 @@ private fun NodeReaderBody(
                                     audioBarTile = tiles.audioBar,
                                     audioController = audioController,
                                     showTranscript = prefs.showTranscripts,
+                                    onBoundsChanged = { rect ->
+                                        audioBounds["block_${block.cue.src}"] = rect
+                                    },
                                 )
                             }
                         }
@@ -751,7 +747,8 @@ private fun NodeReaderBody(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.displayCutout),
+                    .windowInsetsPadding(WindowInsets.displayCutout)
+                    .onGloballyPositioned { branchBounds["top"] = it.boundsInRoot() },
             )
         }
 
@@ -762,7 +759,7 @@ private fun NodeReaderBody(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars),
             ) {
-                for (branch in bottomBranches) {
+                bottomBranches.forEachIndexed { idx, branch ->
                     FullWidthBranchTouchZone(
                         branch = branch,
                         flags = state.flags,
@@ -770,7 +767,9 @@ private fun NodeReaderBody(
                         tile = tiles.branchBottom,
                         glyph = "»",
                         onClick = { onSelectBranch(branch) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onGloballyPositioned { branchBounds["bot_$idx"] = it.boundsInRoot() },
                     )
                 }
             }
@@ -873,6 +872,7 @@ private fun SlimAudioPill(
     audioBarTile: ImageBitmap? = null,
     audioController: AudioPlayerController,
     showTranscript: Boolean,
+    onBoundsChanged: (Rect) -> Unit = {},
 ) {
     val file = remember(cue.src, bookRoot) { ReadenPackageReader.resolveAssetFile(bookRoot, cue.src) }
     val exists = remember(file) { file.isFile }
@@ -891,7 +891,7 @@ private fun SlimAudioPill(
             border = BorderStroke(0.5.dp, palette.accent.copy(alpha = 0.35f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .zIndex(2f)
+                .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) }
                 .clickable(
                     interactionSource = pillInteraction,
                     indication = null,
