@@ -73,6 +73,14 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
             entries.insert(m.clone());
         }
     }
+    if let Some(atlas) = &manifest.map_atlas {
+        entries.insert(atlas.base_svg.clone());
+        for entity in atlas.entities.values() {
+            for svg_path in entity.states.values() {
+                entries.insert(svg_path.clone());
+            }
+        }
+    }
     for scene in &report.scenes {
         for block in &scene.blocks {
             if let Block::Audio { src, .. } = block {

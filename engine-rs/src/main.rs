@@ -214,4 +214,80 @@ mod tests {
             report.errors
         );
     }
+
+    fn write_v02_book(root: &Path, entity_id: &str, asset_state: &str) {
+        fs::create_dir_all(root.join("scenes")).unwrap();
+        fs::create_dir_all(root.join("assets/maps")).unwrap();
+        fs::write(root.join("assets/maps/atlas.svg"), b"<svg/>").unwrap();
+        fs::write(root.join("assets/maps/intact.svg"), b"<svg/>").unwrap();
+        fs::write(root.join("assets/maps/destroyed.svg"), b"<svg/>").unwrap();
+
+        let manifest = r#"{
+  "format_version": "0.2",
+  "id": "v02-test",
+  "title": "V0.2 Test",
+  "author": "Tester",
+  "entry_scene": "a",
+  "scenes": ["scenes/a.json", "scenes/b.json"],
+  "map_atlas": {
+    "base_svg": "assets/maps/atlas.svg",
+    "entities": {
+      "tower_alquimist": {
+        "x": 100,
+        "y": 50,
+        "states": {
+          "intact": "assets/maps/intact.svg",
+          "tower_alquimist_destroyed": "assets/maps/destroyed.svg"
+        }
+      }
+    }
+  }
+}"#;
+        fs::write(root.join("manifest.json"), manifest).unwrap();
+
+        let scene_a = r#"{
+  "id": "a",
+  "title": "A",
+  "blocks": [{ "type": "text", "text": "Start" }],
+  "next": "b"
+}"#;
+        fs::write(root.join("scenes/a.json"), scene_a).unwrap();
+
+        let scene_b = format!(
+            r#"{{
+  "id": "b",
+  "title": "B",
+  "blocks": [
+    {{ "type": "text", "text": "Boom" }},
+    {{ "type": "map_update", "entity_id": "{entity_id}", "asset_state": "{asset_state}" }}
+  ],
+  "is_ending": true
+}}"#
+        );
+        fs::write(root.join("scenes/b.json"), scene_b).unwrap();
+    }
+
+    #[test]
+    fn v02_map_update_valid_and_invalid() {
+        let tmp_ok = TempDir::new("v02_ok");
+        let book_ok = tmp_ok.path().join("book");
+        write_v02_book(&book_ok, "tower_alquimist", "tower_alquimist_destroyed");
+        let ok_report = validate_book(&book_ok);
+        assert!(ok_report.is_ok(), "expected ok: {:?}", ok_report.errors);
+        assert!(ok_report.warnings.is_empty(), "expected no warnings: {:?}", ok_report.warnings);
+
+        let tmp_bad_entity = TempDir::new("v02_bad_entity");
+        let book_bad_entity = tmp_bad_entity.path().join("book");
+        write_v02_book(&book_bad_entity, "unknown_tower", "intact");
+        let bad_e = validate_book(&book_bad_entity);
+        assert!(!bad_e.is_ok());
+        assert!(bad_e.errors.iter().any(|e| e.contains("unknown_tower")));
+
+        let tmp_bad_state = TempDir::new("v02_bad_state");
+        let book_bad_state = tmp_bad_state.path().join("book");
+        write_v02_book(&book_bad_state, "tower_alquimist", "missing_state");
+        let bad_s = validate_book(&book_bad_state);
+        assert!(!bad_s.is_ok());
+        assert!(bad_s.errors.iter().any(|e| e.contains("missing_state")));
+    }
 }

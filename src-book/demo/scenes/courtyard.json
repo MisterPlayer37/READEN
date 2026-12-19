@@ -7,10 +7,11 @@
       "text": "No centro do pátio, a porta pesada da escadaria leva ao topo. Um selo de ferro aguarda a chave certa."
     }
   ],
-  "choices": [
+  "branches": [
     {
       "label": "Destrancar a escadaria e subir ao topo da torre",
       "target": "summit",
+      "slot": "top",
       "require_flags": ["has_iron_key"],
       "time_gate": {
         "mode": "story",
@@ -20,7 +21,8 @@
     },
     {
       "label": "Voltar ao arquivo antigo",
-      "target": "archive"
+      "target": "archive",
+      "slot": "bottom"
     }
   ]
 }

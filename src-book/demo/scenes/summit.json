@@ -1,17 +1,17 @@
 {
   "id": "summit",
   "title": "Topo da Torre",
+  "page_style": "highlight_ember",
   "blocks": [
     {
       "type": "text",
-      "text": "Ao alcançar o cume, o farol de brasas se acende espontaneamente. Toda a torre agora arde contra o céu noturno."
+      "text": "Ao alcançar o cume, o farol de brasas se acende e a torre do alquimista desaba em chamas contra o céu noturno."
+    },
+    {
+      "type": "map_update",
+      "entity_id": "tower_alquimist",
+      "asset_state": "tower_alquimist_destroyed"
     }
   ],
-  "map_update": {
-    "map_id": "assets/maps/tower_burning.svg",
-    "location": "Topo da Torre",
-    "state_layer": "burning"
-  },
-  "choices": [],
   "is_ending": true
 }

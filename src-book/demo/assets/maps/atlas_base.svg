@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200">
+  <rect width="240" height="200" fill="#1a1d24"/>
+  <path d="M120 170 L120 120 L60 120 M120 120 L120 40" stroke="#5a6578" stroke-width="2" fill="none"/>
+  <circle cx="120" cy="170" r="7" fill="#8fa3bf"/><text x="134" y="174" fill="#d8dee9" font-size="11">Portão Sul</text>
+  <circle cx="120" cy="120" r="7" fill="#8fa3bf"/><text x="134" y="124" fill="#d8dee9" font-size="11">Pátio</text>
+  <circle cx="60" cy="120" r="7" fill="#8fa3bf"/><text x="14" y="106" fill="#d8dee9" font-size="11">Arquivo Antigo</text>
+</svg>

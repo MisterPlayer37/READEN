@@ -66,9 +66,9 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
         }
     };
 
-    if manifest.format_version != "0.1" {
+    if manifest.format_version != "0.1" && manifest.format_version != "0.2" {
         report.errors.push(format!(
-            "manifest.json: unsupported format_version '{}' (expected '0.1')",
+            "manifest.json: unsupported format_version '{}' (expected '0.1' or '0.2')",
             manifest.format_version
         ));
     }
@@ -79,6 +79,25 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
         }
         for map in &assets.maps {
             check_asset_exists(book_dir, map, "manifest.assets.maps", &mut report.errors);
+        }
+    }
+
+    if let Some(atlas) = &manifest.map_atlas {
+        check_asset_exists(
+            book_dir,
+            &atlas.base_svg,
+            "manifest.map_atlas.base_svg",
+            &mut report.errors,
+        );
+        for (entity_id, entity) in &atlas.entities {
+            for (state_id, svg_path) in &entity.states {
+                check_asset_exists(
+                    book_dir,
+                    svg_path,
+                    &format!("manifest.map_atlas.entities.{entity_id}.states.{state_id}"),
+                    &mut report.errors,
+                );
+            }
         }
     }
 
@@ -121,13 +140,43 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
         }
 
         for block in &scene.blocks {
-            if let Block::Audio { src, .. } = block {
-                check_asset_exists(
-                    book_dir,
-                    src,
-                    &format!("scene '{}' audio block", scene.id),
-                    &mut report.errors,
-                );
+            match block {
+                Block::Audio { src, .. } => {
+                    check_asset_exists(
+                        book_dir,
+                        src,
+                        &format!("scene '{}' audio block", scene.id),
+                        &mut report.errors,
+                    );
+                }
+                Block::MapUpdate {
+                    entity_id,
+                    asset_state,
+                } => match &manifest.map_atlas {
+                    None => {
+                        report.errors.push(format!(
+                            "scene '{}': map_update for '{}' requires manifest.map_atlas",
+                            scene.id, entity_id
+                        ));
+                    }
+                    Some(atlas) => match atlas.entities.get(entity_id) {
+                        None => {
+                            report.errors.push(format!(
+                                "scene '{}': map_update references unknown entity_id '{}'",
+                                scene.id, entity_id
+                            ));
+                        }
+                        Some(entity) => {
+                            if !entity.states.contains_key(asset_state) {
+                                report.errors.push(format!(
+                                    "scene '{}': map_update references unknown asset_state '{}' on entity '{}'",
+                                    scene.id, asset_state, entity_id
+                                ));
+                            }
+                        }
+                    },
+                },
+                Block::Text { .. } => {}
             }
         }
 
@@ -146,6 +195,22 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
     for scene in &ordered_scenes {
         for flag in &scene.set_flags {
             granted_flags.insert(flag.clone());
+        }
+        if let Some(next_id) = &scene.next
+            && !scenes_by_id.contains_key(next_id)
+        {
+            report.errors.push(format!(
+                "scene '{}': next targets missing scene '{}'",
+                scene.id, next_id
+            ));
+        }
+        for branch in &scene.branches {
+            if !scenes_by_id.contains_key(&branch.target) {
+                report.errors.push(format!(
+                    "scene '{}': branch '{}' targets missing scene '{}'",
+                    scene.id, branch.label, branch.target
+                ));
+            }
         }
         for choice in &scene.choices {
             if !scenes_by_id.contains_key(&choice.target) {
@@ -166,11 +231,14 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
 
         while let Some(id) = queue.pop_front() {
             if let Some(scene) = scenes_by_id.get(&id) {
-                for choice in &scene.choices {
-                    if scenes_by_id.contains_key(&choice.target)
-                        && visited.insert(choice.target.clone())
-                    {
-                        queue.push_back(choice.target.clone());
+                let targets = scene
+                    .next
+                    .iter()
+                    .chain(scene.branches.iter().map(|b| &b.target))
+                    .chain(scene.choices.iter().map(|c| &c.target));
+                for target in targets {
+                    if scenes_by_id.contains_key(target) && visited.insert(target.clone()) {
+                        queue.push_back(target.clone());
                     }
                 }
             }
@@ -188,14 +256,17 @@ pub fn validate_book(book_dir: &Path) -> ValidationReport {
     // Ungranted require_flags check (warning only)
     let mut warned_flags: HashSet<String> = HashSet::new();
     for scene in &ordered_scenes {
-        for choice in &scene.choices {
-            for req in &choice.require_flags {
-                if !granted_flags.contains(req) && warned_flags.insert(req.clone()) {
-                    report.warnings.push(format!(
-                        "require_flags '{req}' (e.g. in scene '{}') is never granted by any scene",
-                        scene.id
-                    ));
-                }
+        let reqs = scene
+            .choices
+            .iter()
+            .flat_map(|c| c.require_flags.iter())
+            .chain(scene.branches.iter().flat_map(|b| b.require_flags.iter()));
+        for req in reqs {
+            if !granted_flags.contains(req) && warned_flags.insert(req.clone()) {
+                report.warnings.push(format!(
+                    "require_flags '{req}' (e.g. in scene '{}') is never granted by any scene",
+                    scene.id
+                ));
             }
         }
     }

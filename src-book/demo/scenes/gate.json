@@ -13,19 +13,12 @@
       "mode": "ambient"
     }
   ],
-  "map_update": {
-    "map_id": "assets/maps/tower_base.svg",
-    "location": "Portão Sul",
-    "state_layer": "base"
-  },
-  "choices": [
-    {
-      "label": "Seguir direto para o pátio central",
-      "target": "courtyard"
-    },
+  "next": "courtyard",
+  "branches": [
     {
       "label": "Investigar o arquivo antigo à esquerda",
-      "target": "archive"
+      "target": "archive",
+      "slot": "top"
     }
   ]
 }

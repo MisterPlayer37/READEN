@@ -1,5 +1,5 @@
 {
-  "format_version": "0.1",
+  "format_version": "0.2",
   "id": "demo-torre-cinzas",
   "title": "A Torre de Cinzas",
   "author": "READEN",
@@ -16,8 +16,31 @@
       "assets/audio/whisper_clue.wav"
     ],
     "maps": [
-      "assets/maps/tower_base.svg",
-      "assets/maps/tower_burning.svg"
+      "assets/maps/atlas_base.svg",
+      "assets/maps/tower_alquimist.svg",
+      "assets/maps/tower_alquimist_destroyed.svg"
     ]
+  },
+  "map_atlas": {
+    "base_svg": "assets/maps/atlas_base.svg",
+    "entities": {
+      "tower_alquimist": {
+        "x": 120,
+        "y": 40,
+        "states": {
+          "intact": "assets/maps/tower_alquimist.svg",
+          "tower_alquimist_destroyed": "assets/maps/tower_alquimist_destroyed.svg"
+        }
+      }
+    }
+  },
+  "theme": {
+    "id": "ash-parchment",
+    "palette": {
+      "background": "#FAF8F5",
+      "text": "#1A1A1A",
+      "accent": "#8A4B38"
+    },
+    "fallback_style": "default"
   }
 }
