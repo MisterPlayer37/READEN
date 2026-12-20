@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
@@ -1039,8 +1040,9 @@ private fun NodeReaderBody(
     val swipeThresholdPx = with(density) { 48.dp.toPx() }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val topPadDp = cutoutTop + if (branches.isNotEmpty()) 58.dp else 24.dp
-        val bottomPadDp = 28.dp + if (branches.size > 1) 44.dp else 0.dp
+        val bottomPadDp = navBottom + 24.dp + if (branches.size > 1) 48.dp else 0.dp
         val usableWidthPx = with(density) {
             (constraints.maxWidth - 48.dp.roundToPx()).coerceAtLeast(200)
         }
@@ -1067,7 +1069,7 @@ private fun NodeReaderBody(
                     usableHeightPx = usableHeightPx,
                     firstChunkHeaderPx = 96.dp.roundToPx(),
                     continuationHeaderPx = 36.dp.roundToPx(),
-                    footerReservePx = (if (scene.isEnding) 96.dp else 44.dp).roundToPx(),
+                    footerReservePx = (if (scene.isEnding) 116.dp else 56.dp).roundToPx(),
                     blockSpacingPx = 14.dp.roundToPx(),
                     audioCueHeightPx = 56.dp.roundToPx(),
                     inlineImageHeightPx = 220.dp.roundToPx().coerceAtMost((usableHeightPx * 0.45f).toInt()),
@@ -1123,10 +1125,19 @@ private fun NodeReaderBody(
                 .onGloballyPositioned { rootTopLeft = it.positionInRoot() }
                 .pointerInput(scene.id, topTriggerBandPx) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        if (down.position.y > topTriggerBandPx) return@awaitEachGesture
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial,
+                        )
+                        if (down.position.y > topTriggerBandPx) {
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                if (ev.changes.none { it.pressed }) break
+                            }
+                            return@awaitEachGesture
+                        }
                         while (true) {
-                            val event = awaitPointerEvent()
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
                             val dx = change.position.x - down.position.x
@@ -1148,61 +1159,57 @@ private fun NodeReaderBody(
                     prefs.continuousScroll,
                     nextTarget,
                     prefs.focusMode,
-                    topTriggerBandPx,
                 ) {
-                    detectTapGestures(
-                        onLongPress = { offset ->
-                            if (offset.y <= topTriggerBandPx) {
-                                onOpenMenu()
-                            }
-                        },
-                        onTap = { offset ->
-                            val rootTap = rootTopLeft + offset
-                            val inProtected = audioBounds.values.any { it.contains(rootTap) } ||
-                                branchBounds.values.any { it.contains(rootTap) }
-                            if (!inProtected) {
-                                if (offset.x < size.width * 0.20f && canGoBack) {
-                                    if (!prefs.continuousScroll && clampedChunkIdx > 0) {
-                                        val prevChunk = clampedChunkIdx - 1
-                                        anchorBlockIdx = chunks[prevChunk].startBlockIndex
-                                        onChunkChange(prevChunk)
-                                    } else {
-                                        onBack()
-                                    }
-                                } else if (offset.x > size.width * 0.60f && canGoNext) {
-                                    if (!prefs.continuousScroll && clampedChunkIdx < chunks.size - 1) {
-                                        val nextChunk = clampedChunkIdx + 1
-                                        anchorBlockIdx = chunks[nextChunk].startBlockIndex
-                                        onChunkChange(nextChunk)
-                                    } else if (nextTarget != null) {
-                                        onNext(nextTarget)
-                                    }
-                                } else if (prefs.focusMode) {
-                                    val hitIdx = paragraphBounds.entries.firstOrNull { it.value.contains(rootTap) }?.key
-                                    if (hitIdx != null) {
-                                        activeParagraphIdx = hitIdx
-                                    }
+                    detectTapGestures { offset ->
+                        val rootTap = rootTopLeft + offset
+                        val inProtected = audioBounds.values.any { it.contains(rootTap) } ||
+                            branchBounds.values.any { it.contains(rootTap) }
+                        if (!inProtected) {
+                            if (offset.x < size.width * 0.20f && canGoBack) {
+                                if (!prefs.continuousScroll && clampedChunkIdx > 0) {
+                                    val prevChunk = clampedChunkIdx - 1
+                                    anchorBlockIdx = chunks[prevChunk].startBlockIndex
+                                    onChunkChange(prevChunk)
+                                } else {
+                                    onBack()
+                                }
+                            } else if (offset.x > size.width * 0.60f && canGoNext) {
+                                if (!prefs.continuousScroll && clampedChunkIdx < chunks.size - 1) {
+                                    val nextChunk = clampedChunkIdx + 1
+                                    anchorBlockIdx = chunks[nextChunk].startBlockIndex
+                                    onChunkChange(nextChunk)
+                                } else if (nextTarget != null) {
+                                    onNext(nextTarget)
+                                }
+                            } else if (prefs.focusMode) {
+                                val hitIdx = paragraphBounds.entries.firstOrNull { it.value.contains(rootTap) }?.key
+                                if (hitIdx != null) {
+                                    activeParagraphIdx = hitIdx
                                 }
                             }
-                        },
-                    )
+                        }
+                    }
                 },
         ) {
             // Center reading area (scroll-free in Paged mode unless single oversized block)
             val allowScroll = prefs.continuousScroll || activeChunk.isOversized
-            val bodyModifier = Modifier
-                .fillMaxSize()
-                .then(if (allowScroll) Modifier.verticalScroll(scrollState) else Modifier)
-                .padding(
-                    start = 24.dp,
-                    end = 24.dp,
-                    top = topPadDp,
-                    bottom = bottomPadDp,
-                )
             Column(
-                modifier = bodyModifier,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = topPadDp,
+                        bottom = bottomPadDp,
+                    ),
             ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .then(if (allowScroll) Modifier.verticalScroll(scrollState) else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
             if (errorMessage != null) {
                 Card(
                     colors = CardDefaults.cardColors(
@@ -1373,20 +1380,23 @@ private fun NodeReaderBody(
                 }
             }
 
+            if (scene.isEnding && (prefs.continuousScroll || clampedChunkIdx == chunks.size - 1)) {
+                EndingCard(accent = palette.accent, onRestart = onRestart)
+            }
+                } // end body weight(1f) Column
+
             if (!prefs.continuousScroll && chunks.size > 1) {
                 Text(
                     text = "${clampedChunkIdx + 1} / ${chunks.size}",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.text.copy(alpha = 0.55f),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
                 )
             }
-
-            if (scene.isEnding && (prefs.continuousScroll || clampedChunkIdx == chunks.size - 1)) {
-                EndingCard(accent = palette.accent, onRestart = onRestart)
-            }
-        }
+            } // end outer safe-padded Column
 
         // Full-width top/bottom branch touch zones (icon-only, respecting safe insets)
         val isLastChunk = clampedChunkIdx == chunks.size - 1

@@ -335,6 +335,7 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 if (downInTopZone
+                        && !isInsideProtectedView(upX, upY)
                         && Math.abs(dx) < touchSlop
                         && Math.abs(dy) < touchSlop
                         && (System.currentTimeMillis() - downTimeMs) >= 500L) {
@@ -637,8 +638,9 @@ public class MainActivity extends Activity {
         int heightPx = rootContainer != null && rootContainer.getHeight() > 0
                 ? rootContainer.getHeight()
                 : dm.heightPixels;
+        int extraBottom = (scene != null && (scene.branches.size() > 1 || scene.choices.size() > 1)) ? dp(48) : 0;
         int usableW = Math.max(200, widthPx - dp(44));
-        int usableH = Math.max(240, heightPx - dp(96));
+        int usableH = Math.max(240, heightPx - dp(120) - extraBottom);
 
         TextPaint tp = new TextPaint();
         tp.setAntiAlias(true);
@@ -650,7 +652,7 @@ public class MainActivity extends Activity {
         cfg.usableHeightPx = usableH;
         cfg.firstChunkHeaderPx = dp(84);
         cfg.continuationHeaderPx = dp(34);
-        cfg.footerReservePx = dp(scene != null && scene.isEnding ? 96 : 44);
+        cfg.footerReservePx = dp(scene != null && scene.isEnding ? 112 : 56);
         cfg.blockSpacingPx = dp(14);
         cfg.audioCueHeightPx = dp(56);
         cfg.inlineImageHeightPx = Math.min(dp(220), (int) (usableH * 0.45f));
@@ -1022,6 +1024,12 @@ public class MainActivity extends Activity {
 
         boolean showBranches = prefs.continuousScroll || (clampedChunkIdx == chunks.size() - 1);
         renderBranchZones(scene, nodeStyle, theme, themeRootDir, showBranches);
+        int bottomSafePad = bottomBranchZone.getVisibility() == View.VISIBLE ? dp(56) : dp(20);
+        containerBlocks.setPadding(
+                containerBlocks.getPaddingLeft(),
+                containerBlocks.getPaddingTop(),
+                containerBlocks.getPaddingRight(),
+                bottomSafePad);
         if (currentState != null && !currentState.branchStack.isEmpty()) {
             GradientDrawable chipBg = new GradientDrawable();
             chipBg.setColor(Color.argb(40, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
