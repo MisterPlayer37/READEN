@@ -2,9 +2,14 @@
 target/
 **/*.rs.bk
 
-# Build outputs
+# Build outputs & converted workspaces
 dist/*.readen
 out/
+quarantine_fonts/
+examples/**/dist/
+*.epub
+*.pdf
+*.readentheme
 
 # OS & Editor
 .DS_Store

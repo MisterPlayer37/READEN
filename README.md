@@ -16,10 +16,12 @@ O **Projeto READEN** propõe uma experiência literária contínua onde texto, e
 Diferente de livros-jogo tradicionais ou *visual novels* pesadas, o READEN trata cada obra como um **grafo estático de nós (`from/to`)** empacotado em um arquivo `.readen` (ZIP declarativo), lido por um aplicativo leve, offline e focado em concentração:
 
 - **Navegação tátil invisível:** `20%` à esquerda volta no histórico real; `40%` à direita avança linearmente. Sem setas poluindo a leitura.
+- **Paginação reativa (`v0.1.3-beta`):** cenas longas são fatiadas automaticamente em blocos paginados (*Paged* por padrão) de acordo com tela, tamanho de fonte e espaçamento — preservando âncoras e ocultando escolhas até o último bloco da cena (com opção *Rolagem contínua* no menu).
+- **Menu sem conflito de rolagem:** deslizar para baixo a partir da faixa superior (~64dp) abre o menu de leitura em qualquer ponto do capítulo.
 - **Bifurcações discretas:** desvios e *side quests* aparecem como zonas de toque sutis no topo/base (preenchidas com o *tilemap* do cenário), permitindo explorar caminhos alternativos sem quebrar o ritmo da história principal.
 - **Atlas Vivo controlado por texto:** um mapa com *pan/zoom* em tela cheia que evolui conforme você avança na leitura — cidades queimam, rotas se revelam e estruturas mudam de estado a partir de eventos na própria prosa.
-- **Estímulos sob controle do leitor:** player de áudio minimalista em barra fina, transcrição oculta por padrão e opção de ligar/desligar áudio e *Modo Livre* pelo menu de gesto (deslizar para baixo no centro da tela).
-- **Temas da comunidade em dois arquivos:** `theme.json` (paleta, tipografia e *fallback*) + `tilemap.png` (grade com sangria para fundo, bordas e zonas de toque).
+- **Estímulos sob controle do leitor:** player de áudio minimalista em barra fina, transcrição oculta por padrão e opção de ligar/desligar áudio e *Modo Livre* pelo menu.
+- **Temas `.readentheme` e dois arquivos:** pacotes autocontidos (`theme.json`, opcional `tilemap.png` e fontes open-source) com alternância direta entre **Padrão do livro** e **Personalizado**.
 
 ---
 
@@ -96,6 +98,21 @@ Dentro da pasta `android/`:
 ```
 
 O APK de debug será gerado em `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### Conversão de EPUB / PDF para `.readen` (`tools/readen-convert/`)
+
+Os aplicativos Android não embutem parsers de EPUB/PDF — toda conversão acontece fora do leitor, gerando pacotes `.readen` validados:
+
+```bash
+# Extração determinística para workspace intermediário (out/<slug>/)
+python3 tools/readen-convert/convert.py livro.epub --pack
+
+# Fluxo com manifesto de limpeza para IA + validação limitada via readen-cli
+python3 tools/readen-convert/ai_convert.py livro.pdf --pack
+```
+
+- **Workspace intermediário (`out/<slug>/`):** gera `manuscript.md`, `manifest.json`, `assets/img/` (imagens deduplicadas) e `import-report.json` (páginas com tabelas/formulários, anúncios suspeitos ou necessidade de OCR).
+- **Quarentena de fontes:** fontes embutidas no EPUB são isoladas automaticamente em `out/<slug>/quarantine_fonts/` e nunca entram no `.readen` ou `.readentheme`.
 
 ---
 
