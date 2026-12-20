@@ -341,38 +341,32 @@ class MainActivity : ComponentActivity() {
                         stateStore.save(b.manifest.id, updated)
                         syncRefs(b, updated, prefs)
                     },
-                    onBack = {
+                    onChunkChange = { chunkIdx ->
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        if (!prefs.continuousScroll && s.currentChunkIndex > 0) {
-                            val updated = s.copy(currentChunkIndex = s.currentChunkIndex - 1)
+                        if (s.currentChunkIndex != chunkIdx) {
+                            val updated = s.copy(currentChunkIndex = chunkIdx.coerceAtLeast(0))
                             state = updated
                             stateStore.save(b.manifest.id, updated)
                             syncRefs(b, updated, prefs)
-                        } else {
-                            val (prevId, nextState) = ReaderNavigation.stepBack(s) ?: return@ReaderScreen
-                            val prevScene = b.scenesById[prevId]
-                            val targetChunk = if (!prefs.continuousScroll && prevScene != null) {
-                                (SceneChunker.partition(prevScene).size - 1).coerceAtLeast(0)
-                            } else {
-                                0
-                            }
-                            state = enterScene(b, prevId, nextState, pushHistory = false, chunkIndex = targetChunk)
                         }
+                    },
+                    onBack = {
+                        val b = book ?: return@ReaderScreen
+                        val s = state ?: return@ReaderScreen
+                        val (prevId, nextState) = ReaderNavigation.stepBack(s) ?: return@ReaderScreen
+                        val prevScene = b.scenesById[prevId]
+                        val targetChunk = if (!prefs.continuousScroll && prevScene != null) {
+                            (SceneChunker.partition(prevScene).size - 1).coerceAtLeast(0)
+                        } else {
+                            0
+                        }
+                        state = enterScene(b, prevId, nextState, pushHistory = false, chunkIndex = targetChunk)
                     },
                     onNext = { targetId ->
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        val scene = b.scenesById[s.currentSceneId] ?: return@ReaderScreen
-                        val chunks = SceneChunker.partition(scene)
-                        if (!prefs.continuousScroll && s.currentChunkIndex < chunks.size - 1) {
-                            val updated = s.copy(currentChunkIndex = s.currentChunkIndex + 1)
-                            state = updated
-                            stateStore.save(b.manifest.id, updated)
-                            syncRefs(b, updated, prefs)
-                        } else if (scene.next != null || targetId != s.currentSceneId) {
-                            state = enterScene(b, targetId, s, pushHistory = true, chunkIndex = 0)
-                        }
+                        state = enterScene(b, targetId, s, pushHistory = true, chunkIndex = 0)
                     },
                     onSelectBranch = { branch ->
                         val b = book ?: return@ReaderScreen

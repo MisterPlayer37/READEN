@@ -19,6 +19,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,10 +84,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -109,6 +113,7 @@ import com.readen.reader.model.NodeStyle
 import com.readen.reader.model.Scene
 import com.readen.reader.model.TileRect
 import com.readen.reader.model.TocEntry
+import com.readen.reader.state.ChunkLayoutConfig
 import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
 import com.readen.reader.state.SceneChunker
@@ -260,6 +265,7 @@ fun ReaderScreen(
     onExitBook: () -> Unit,
     onUpdatePrefs: (ReaderPrefs) -> Unit,
     onToggleFreeMode: (Boolean) -> Unit,
+    onChunkChange: (Int) -> Unit,
     onBack: () -> Unit,
     onNext: (String) -> Unit,
     onSelectBranch: (Branch) -> Unit,
@@ -358,6 +364,7 @@ fun ReaderScreen(
                         onOpenMenu = { showMenu = true },
                         onOpenSpoilerImage = { spoilerImage = it },
                         onAudioRectChanged = { audioHighlightRect = it },
+                        onChunkChange = onChunkChange,
                         onBack = onBack,
                         onNext = onNext,
                         onSelectBranch = onSelectBranch,
@@ -816,6 +823,7 @@ private fun NodeReaderBody(
     onOpenMenu: () -> Unit,
     onOpenSpoilerImage: (ImageCue) -> Unit,
     onAudioRectChanged: (Rect?) -> Unit,
+    onChunkChange: (Int) -> Unit,
     onBack: () -> Unit,
     onNext: (String) -> Unit,
     onSelectBranch: (Branch) -> Unit,
@@ -841,19 +849,9 @@ private fun NodeReaderBody(
         }
     }
 
-    val chunks = remember(scene.id) { SceneChunker.partition(scene) }
-    val clampedChunkIdx = state.currentChunkIndex.coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
-    val activeBlocks = if (prefs.continuousScroll) scene.blocks else chunks[clampedChunkIdx]
-
-    val canGoBack = state.historyStack.size > 1 || (!prefs.continuousScroll && clampedChunkIdx > 0)
     val nextTarget = scene.next
-    val canGoNext = nextTarget != null || (!prefs.continuousScroll && clampedChunkIdx < chunks.size - 1)
     val scrollState = rememberScrollState()
     var pullDownAccum by remember(scene.id) { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(scene.id, clampedChunkIdx, prefs.continuousScroll) {
-        scrollState.scrollTo(0)
-    }
 
     LaunchedEffect(audioController.playingSrc) {
         while (audioController.playingSrc != null) {
@@ -924,72 +922,175 @@ private fun NodeReaderBody(
     var activeParagraphIdx by remember(scene.id) { mutableIntStateOf(0) }
 
     val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
     val topTriggerBandPx = with(density) { (cutoutTop + 64.dp).toPx() }
     val swipeThresholdPx = with(density) { 48.dp.toPx() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(nestedScrollConn)
-            .onGloballyPositioned { rootTopLeft = it.positionInRoot() }
-            .pointerInput(scene.id, topTriggerBandPx) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    if (down.position.y > topTriggerBandPx) return@awaitEachGesture
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        val dx = change.position.x - down.position.x
-                        val dy = change.position.y - down.position.y
-                        if (dy > swipeThresholdPx && dy > kotlin.math.abs(dx) * 1.8f) {
-                            change.consume()
-                            onOpenMenu()
-                            break
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val topPadDp = cutoutTop + if (branches.isNotEmpty()) 58.dp else 24.dp
+        val bottomPadDp = 28.dp + if (branches.size > 1) 44.dp else 0.dp
+        val usableWidthPx = with(density) {
+            (constraints.maxWidth - 48.dp.roundToPx()).coerceAtLeast(200)
+        }
+        val usableHeightPx = with(density) {
+            (constraints.maxHeight - topPadDp.roundToPx() - bottomPadDp.roundToPx()).coerceAtLeast(240)
+        }
+        val letterSp = if (prefs.fontFamily == "legible") 0.5.sp else 0.sp
+        val bodyMeasureStyle = TextStyle(
+            fontSize = prefs.fontSizeSp.sp,
+            fontFamily = fontFamily,
+            letterSpacing = letterSp,
+            lineHeight = (prefs.fontSizeSp * prefs.lineSpacingMult).sp,
+        )
+        val chunkConfig = remember(
+            usableWidthPx,
+            usableHeightPx,
+            prefs.showAudioBlocks,
+            scene.isEnding,
+            density,
+        ) {
+            with(density) {
+                ChunkLayoutConfig(
+                    usableWidthPx = usableWidthPx,
+                    usableHeightPx = usableHeightPx,
+                    firstChunkHeaderPx = 96.dp.roundToPx(),
+                    continuationHeaderPx = 36.dp.roundToPx(),
+                    footerReservePx = (if (scene.isEnding) 96.dp else 44.dp).roundToPx(),
+                    blockSpacingPx = 14.dp.roundToPx(),
+                    audioCueHeightPx = 56.dp.roundToPx(),
+                    inlineImageHeightPx = 220.dp.roundToPx().coerceAtMost((usableHeightPx * 0.45f).toInt()),
+                    spoilerButtonHeightPx = 48.dp.roundToPx(),
+                    mapBadgeHeightPx = 28.dp.roundToPx(),
+                    showAudioBlocks = prefs.showAudioBlocks,
+                )
+            }
+        }
+        val chunks = remember(
+            scene.id,
+            chunkConfig,
+            prefs.fontSizeSp,
+            prefs.lineSpacingMult,
+            prefs.fontFamily,
+            prefs.useBookFont,
+            fontFamily,
+        ) {
+            SceneChunker.partition(scene, chunkConfig) { txt ->
+                textMeasurer.measure(
+                    text = txt,
+                    style = bodyMeasureStyle,
+                    constraints = Constraints(maxWidth = usableWidthPx),
+                ).size.height
+            }
+        }
+        val clampedChunkIdx = state.currentChunkIndex.coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
+        val activeChunk = chunks[clampedChunkIdx]
+        val activeBlocks = if (prefs.continuousScroll) scene.blocks else activeChunk.blocks
+
+        var anchorBlockIdx by remember(scene.id) {
+            mutableIntStateOf(activeChunk.startBlockIndex)
+        }
+        LaunchedEffect(chunks, prefs.continuousScroll) {
+            if (!prefs.continuousScroll) {
+                val mapped = SceneChunker.findChunkForAnchor(chunks, anchorBlockIdx)
+                if (mapped != clampedChunkIdx) {
+                    onChunkChange(mapped)
+                }
+            }
+        }
+        LaunchedEffect(scene.id, clampedChunkIdx, prefs.continuousScroll) {
+            scrollState.scrollTo(0)
+        }
+
+        val canGoBack = state.historyStack.size > 1 || (!prefs.continuousScroll && clampedChunkIdx > 0)
+        val canGoNext = nextTarget != null || (!prefs.continuousScroll && clampedChunkIdx < chunks.size - 1)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(nestedScrollConn)
+                .onGloballyPositioned { rootTopLeft = it.positionInRoot() }
+                .pointerInput(scene.id, topTriggerBandPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (down.position.y > topTriggerBandPx) return@awaitEachGesture
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val dx = change.position.x - down.position.x
+                            val dy = change.position.y - down.position.y
+                            if (dy > swipeThresholdPx && dy > kotlin.math.abs(dx) * 1.8f) {
+                                change.consume()
+                                onOpenMenu()
+                                break
+                            }
                         }
                     }
                 }
-            }
-            .pointerInput(scene.id, canGoBack, canGoNext, nextTarget, prefs.focusMode, topTriggerBandPx) {
-                detectTapGestures(
-                    onLongPress = { offset ->
-                        if (offset.y <= topTriggerBandPx) {
-                            onOpenMenu()
-                        }
-                    },
-                    onTap = { offset ->
-                        val rootTap = rootTopLeft + offset
-                        val inProtected = audioBounds.values.any { it.contains(rootTap) } ||
-                            branchBounds.values.any { it.contains(rootTap) }
-                        if (!inProtected) {
-                            if (offset.x < size.width * 0.20f && canGoBack) {
-                                onBack()
-                            } else if (offset.x > size.width * 0.60f && canGoNext) {
-                                onNext(nextTarget ?: scene.id)
-                            } else if (prefs.focusMode) {
-                                val hitIdx = paragraphBounds.entries.firstOrNull { it.value.contains(rootTap) }?.key
-                                if (hitIdx != null) {
-                                    activeParagraphIdx = hitIdx
+                .pointerInput(
+                    scene.id,
+                    canGoBack,
+                    canGoNext,
+                    clampedChunkIdx,
+                    chunks.size,
+                    prefs.continuousScroll,
+                    nextTarget,
+                    prefs.focusMode,
+                    topTriggerBandPx,
+                ) {
+                    detectTapGestures(
+                        onLongPress = { offset ->
+                            if (offset.y <= topTriggerBandPx) {
+                                onOpenMenu()
+                            }
+                        },
+                        onTap = { offset ->
+                            val rootTap = rootTopLeft + offset
+                            val inProtected = audioBounds.values.any { it.contains(rootTap) } ||
+                                branchBounds.values.any { it.contains(rootTap) }
+                            if (!inProtected) {
+                                if (offset.x < size.width * 0.20f && canGoBack) {
+                                    if (!prefs.continuousScroll && clampedChunkIdx > 0) {
+                                        val prevChunk = clampedChunkIdx - 1
+                                        anchorBlockIdx = chunks[prevChunk].startBlockIndex
+                                        onChunkChange(prevChunk)
+                                    } else {
+                                        onBack()
+                                    }
+                                } else if (offset.x > size.width * 0.60f && canGoNext) {
+                                    if (!prefs.continuousScroll && clampedChunkIdx < chunks.size - 1) {
+                                        val nextChunk = clampedChunkIdx + 1
+                                        anchorBlockIdx = chunks[nextChunk].startBlockIndex
+                                        onChunkChange(nextChunk)
+                                    } else if (nextTarget != null) {
+                                        onNext(nextTarget)
+                                    }
+                                } else if (prefs.focusMode) {
+                                    val hitIdx = paragraphBounds.entries.firstOrNull { it.value.contains(rootTap) }?.key
+                                    if (hitIdx != null) {
+                                        activeParagraphIdx = hitIdx
+                                    }
                                 }
                             }
-                        }
-                    },
-                )
-            },
-    ) {
-        // Center reading area
-        Column(
-            modifier = Modifier
+                        },
+                    )
+                },
+        ) {
+            // Center reading area (scroll-free in Paged mode unless single oversized block)
+            val allowScroll = prefs.continuousScroll || activeChunk.isOversized
+            val bodyModifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
+                .then(if (allowScroll) Modifier.verticalScroll(scrollState) else Modifier)
                 .padding(
                     start = 24.dp,
                     end = 24.dp,
-                    top = cutoutTop + if (branches.isNotEmpty()) 58.dp else 24.dp,
-                    bottom = 28.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+                    top = topPadDp,
+                    bottom = bottomPadDp,
+                )
+            Column(
+                modifier = bodyModifier,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
             if (errorMessage != null) {
                 Card(
                     colors = CardDefaults.cardColors(
@@ -1243,6 +1344,7 @@ private fun NodeReaderBody(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
+        }
         }
     }
 }

@@ -17,6 +17,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextPaint;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -110,6 +113,8 @@ public class MainActivity extends Activity {
     private final List<View> protectedViews = new ArrayList<View>();
     private View firstAudioPillView = null;
     private int activeParagraphIdx = 0;
+    private int anchorBlockIdx = 0;
+    private List<SceneChunker.SceneChunk> currentChunks = null;
 
     private float downX;
     private float downY;
@@ -585,8 +590,10 @@ public class MainActivity extends Activity {
                 state.branchStack = new ArrayList<String>(state.branchStack.subList(0, idx));
             }
         }
-        int maxChunk = Math.max(0, SceneChunker.partition(scene).size() - 1);
+        List<SceneChunker.SceneChunk> initialChunks = SceneChunker.partition(scene, buildChunkConfig(scene, Typeface.SANS_SERIF));
+        int maxChunk = Math.max(0, initialChunks.size() - 1);
         state.currentChunkIndex = Math.max(0, Math.min(chunkIndex, maxChunk));
+        anchorBlockIdx = initialChunks.get(state.currentChunkIndex).startBlockIndex;
         state.currentSceneId = scene.id;
         state.visitedScenes.add(scene.id);
         state.flags.addAll(scene.setFlags);
@@ -622,10 +629,46 @@ public class MainActivity extends Activity {
         return fallback;
     }
 
+    private SceneChunker.LayoutConfig buildChunkConfig(ReadenModels.Scene scene, Typeface tf) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int widthPx = rootContainer != null && rootContainer.getWidth() > 0
+                ? rootContainer.getWidth()
+                : dm.widthPixels;
+        int heightPx = rootContainer != null && rootContainer.getHeight() > 0
+                ? rootContainer.getHeight()
+                : dm.heightPixels;
+        int usableW = Math.max(200, widthPx - dp(44));
+        int usableH = Math.max(240, heightPx - dp(96));
+
+        TextPaint tp = new TextPaint();
+        tp.setAntiAlias(true);
+        tp.setTypeface(tf != null ? tf : Typeface.SANS_SERIF);
+        tp.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, prefs.fontSizeSp, dm));
+
+        SceneChunker.LayoutConfig cfg = new SceneChunker.LayoutConfig();
+        cfg.usableWidthPx = usableW;
+        cfg.usableHeightPx = usableH;
+        cfg.firstChunkHeaderPx = dp(84);
+        cfg.continuationHeaderPx = dp(34);
+        cfg.footerReservePx = dp(scene != null && scene.isEnding ? 96 : 44);
+        cfg.blockSpacingPx = dp(14);
+        cfg.audioCueHeightPx = dp(56);
+        cfg.inlineImageHeightPx = Math.min(dp(220), (int) (usableH * 0.45f));
+        cfg.spoilerButtonHeightPx = dp(48);
+        cfg.mapBadgeHeightPx = dp(28);
+        cfg.showAudioBlocks = prefs.showAudioBlocks;
+        cfg.textPaint = tp;
+        cfg.lineSpacingMult = prefs.lineSpacingMult;
+        return cfg;
+    }
+
     private void goBack() {
         if (currentBook == null || currentState == null) return;
         if (!prefs.continuousScroll && currentState.currentChunkIndex > 0) {
             currentState.currentChunkIndex -= 1;
+            if (currentChunks != null && currentState.currentChunkIndex < currentChunks.size()) {
+                anchorBlockIdx = currentChunks.get(currentState.currentChunkIndex).startBlockIndex;
+            }
             stateStore.save(currentBook.manifest.id, currentState);
             renderCurrentScene();
             scrollReader.post(new Runnable() {
@@ -641,7 +684,7 @@ public class MainActivity extends Activity {
             String prevId = currentState.historyStack.get(currentState.historyStack.size() - 1);
             ReadenModels.Scene prevScene = currentBook.scenesById.get(prevId);
             int targetChunk = (!prefs.continuousScroll && prevScene != null)
-                    ? Math.max(0, SceneChunker.partition(prevScene).size() - 1)
+                    ? Math.max(0, SceneChunker.partition(prevScene, buildChunkConfig(prevScene, Typeface.SANS_SERIF)).size() - 1)
                     : 0;
             enterScene(prevId, currentState, false, targetChunk);
         }
@@ -651,9 +694,12 @@ public class MainActivity extends Activity {
         if (currentBook == null || currentState == null) return;
         ReadenModels.Scene scene = currentBook.scenesById.get(currentState.currentSceneId);
         if (scene == null) return;
-        List<List<ReadenModels.Block>> chunks = SceneChunker.partition(scene);
+        List<SceneChunker.SceneChunk> chunks = currentChunks != null
+                ? currentChunks
+                : SceneChunker.partition(scene, buildChunkConfig(scene, Typeface.SANS_SERIF));
         if (!prefs.continuousScroll && currentState.currentChunkIndex < chunks.size() - 1) {
             currentState.currentChunkIndex += 1;
+            anchorBlockIdx = chunks.get(currentState.currentChunkIndex).startBlockIndex;
             stateStore.save(currentBook.manifest.id, currentState);
             renderCurrentScene();
             scrollReader.post(new Runnable() {
@@ -843,12 +889,31 @@ public class MainActivity extends Activity {
             }
         }
 
-        List<List<ReadenModels.Block>> chunks = SceneChunker.partition(scene);
-        int clampedChunkIdx = Math.max(0, Math.min(currentState.currentChunkIndex, chunks.size() - 1));
-        currentState.currentChunkIndex = clampedChunkIdx;
+        List<SceneChunker.SceneChunk> chunks = SceneChunker.partition(scene, buildChunkConfig(scene, tf));
+        currentChunks = chunks;
+        int clampedChunkIdx = prefs.continuousScroll
+                ? Math.max(0, Math.min(currentState.currentChunkIndex, chunks.size() - 1))
+                : SceneChunker.findChunkForAnchor(chunks, anchorBlockIdx);
+        clampedChunkIdx = Math.max(0, Math.min(clampedChunkIdx, chunks.size() - 1));
+        if (currentState.currentChunkIndex != clampedChunkIdx) {
+            currentState.currentChunkIndex = clampedChunkIdx;
+            stateStore.save(currentBook.manifest.id, currentState);
+        }
+        SceneChunker.SceneChunk activeChunk = chunks.get(clampedChunkIdx);
         List<ReadenModels.Block> activeBlocks = prefs.continuousScroll
                 ? scene.blocks
-                : chunks.get(clampedChunkIdx);
+                : activeChunk.blocks;
+
+        final boolean allowScroll = prefs.continuousScroll || activeChunk.isOversized;
+        scrollReader.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                return !allowScroll;
+            }
+        });
+        if (!allowScroll) {
+            scrollReader.scrollTo(0, 0);
+        }
 
         boolean isCoverPage = scene.isCover || "cover".equals(scene.id);
         emptyContainer.setVisibility(View.GONE);
