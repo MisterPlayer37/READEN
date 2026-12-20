@@ -1,0 +1,38 @@
+{
+  "schema_version": "1",
+  "branch": "library-themes",
+  "items": [
+    {
+      "id": "tech_cyan",
+      "title": "Tech Cyan",
+      "version": "0.1.3",
+      "download_url": "https://raw.githubusercontent.com/MisterPlayer37/READEN/refs/heads/library-themes/themes/tech_cyan.readentheme",
+      "sha256": "ce043c3985ff1bee14d525a211d1330faa15ca48c37d96eb1f7fb3883f0e5058",
+      "size_bytes": 274
+    },
+    {
+      "id": "street_noir",
+      "title": "Street Noir",
+      "version": "0.1.3",
+      "download_url": "https://raw.githubusercontent.com/MisterPlayer37/READEN/refs/heads/library-themes/themes/street_noir.readentheme",
+      "sha256": "27989fa818673ac2baf1c8c34b53294a8e74b383acf7caa39204dffc9156f909",
+      "size_bytes": 270
+    },
+    {
+      "id": "mystic_emerald",
+      "title": "Mystic Emerald",
+      "version": "0.1.3",
+      "download_url": "https://raw.githubusercontent.com/MisterPlayer37/READEN/refs/heads/library-themes/themes/mystic_emerald.readentheme",
+      "sha256": "a939c86ee816eab35fa2c88f05020d8fed2434864d414522d1d1ee610b018c95",
+      "size_bytes": 278
+    },
+    {
+      "id": "retro_60s",
+      "title": "Retro 60s",
+      "version": "0.1.3",
+      "download_url": "https://raw.githubusercontent.com/MisterPlayer37/READEN/refs/heads/library-themes/themes/retro_60s.readentheme",
+      "sha256": "f235364d8a684b9d4cac357bdbb2d5b71923c99d6f4b4e9914544c1c52ef5107",
+      "size_bytes": 273
+    }
+  ]
+}

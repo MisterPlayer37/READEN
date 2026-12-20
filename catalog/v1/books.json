@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "branch": "library-books",
+  "items": [
+    {
+      "id": "mcu-doomsday",
+      "title": "MCU Doomsday — Stress Test",
+      "author": "READEN Examples",
+      "version": "0.1.3",
+      "download_url": "https://raw.githubusercontent.com/MisterPlayer37/READEN/refs/heads/library-books/books/mcu-doomsday.readen",
+      "sha256": "d1e8e9cd58e0a14aff5f95fe5957340bcc49b645fcf2ae43af6d85759a5d0acf",
+      "size_bytes": 33002
+    }
+  ]
+}

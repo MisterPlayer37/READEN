@@ -40,10 +40,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +56,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -65,6 +69,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +100,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import com.readen.reader.data.CatalogClient
+import com.readen.reader.data.CatalogItem
 import com.readen.reader.data.ImageCue
 import com.readen.reader.data.InlineTagParser
 import com.readen.reader.data.LibraryEntry
@@ -118,6 +125,7 @@ import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
 import com.readen.reader.state.SceneChunker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -257,7 +265,11 @@ fun ReaderScreen(
     libraryEntries: List<LibraryEntry>,
     activeMap: MapUpdate?,
     errorMessage: String?,
+    appVersion: String = "0.1.3-beta",
     audioController: AudioPlayerController,
+    isThemeInstalled: (String) -> Boolean = { false },
+    onImportBookBytes: (ByteArray) -> Unit = {},
+    onImportThemeBytes: (ByteArray) -> Unit = {},
     onImportClick: () -> Unit,
     onImportThemeClick: () -> Unit,
     onOpenLibraryEntry: (LibraryEntry) -> Unit,
@@ -276,9 +288,29 @@ fun ReaderScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showAtlas by remember { mutableStateOf(false) }
     var showToc by remember { mutableStateOf(false) }
+    var showExploreLibrary by remember { mutableStateOf(false) }
+    var updateCheckMessage by remember { mutableStateOf<String?>(null) }
     var spoilerImage by remember { mutableStateOf<ImageCue?>(null) }
     var showOnboarding by remember { mutableStateOf(false) }
     var audioHighlightRect by remember { mutableStateOf<Rect?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun triggerUpdateCheck() {
+        updateCheckMessage = "Verificando atualizações..."
+        scope.launch {
+            runCatching { CatalogClient.checkLatestRelease(appVersion) }
+                .onSuccess { res ->
+                    updateCheckMessage = if (res.hasUpdate) {
+                        "Nova versão disponível: ${res.latestTag}\nVersão atual: ${res.currentVersion}\n\nBaixe em:\n${res.htmlUrl}"
+                    } else {
+                        "Você já está na versão mais recente (${res.currentVersion})."
+                    }
+                }
+                .onFailure { err ->
+                    updateCheckMessage = "Não foi possível verificar atualizações (offline ou erro de rede): ${err.message}"
+                }
+        }
+    }
 
     LaunchedEffect(book?.manifest?.id, prefs.hasSeenOnboarding) {
         if (book != null && !prefs.hasSeenOnboarding) {
@@ -332,6 +364,8 @@ fun ReaderScreen(
                     errorMessage = errorMessage,
                     onImportClick = onImportClick,
                     onImportThemeClick = onImportThemeClick,
+                    onExploreLibrary = { showExploreLibrary = true },
+                    onCheckUpdates = { triggerUpdateCheck() },
                     onOpenEntry = onOpenLibraryEntry,
                     onRemoveEntry = onRemoveLibraryEntry,
                 )
@@ -347,6 +381,8 @@ fun ReaderScreen(
                         errorMessage = errorMessage,
                         onImportClick = onImportClick,
                         onImportThemeClick = onImportThemeClick,
+                        onExploreLibrary = { showExploreLibrary = true },
+                        onCheckUpdates = { triggerUpdateCheck() },
                         onOpenEntry = onOpenLibraryEntry,
                         onRemoveEntry = onRemoveLibraryEntry,
                     )
@@ -393,6 +429,34 @@ fun ReaderScreen(
                         onJumpToScene(id)
                     },
                     onClose = { showToc = false },
+                )
+            }
+
+            if (showExploreLibrary) {
+                ExploreLibraryOverlay(
+                    installedBookIds = libraryEntries.map { it.id }.toSet(),
+                    isThemeInstalled = isThemeInstalled,
+                    onImportBookBytes = { bytes ->
+                        onImportBookBytes(bytes)
+                        showExploreLibrary = false
+                    },
+                    onImportThemeBytes = { bytes ->
+                        onImportThemeBytes(bytes)
+                    },
+                    onClose = { showExploreLibrary = false },
+                )
+            }
+
+            if (updateCheckMessage != null) {
+                AlertDialog(
+                    onDismissRequest = { updateCheckMessage = null },
+                    title = { Text("Atualizações do READEN") },
+                    text = { Text(updateCheckMessage ?: "") },
+                    confirmButton = {
+                        TextButton(onClick = { updateCheckMessage = null }) {
+                            Text("Fechar")
+                        }
+                    },
                 )
             }
 
@@ -452,6 +516,14 @@ fun ReaderScreen(
                         showMenu = false
                         showOnboarding = true
                     },
+                    onExploreLibrary = {
+                        showMenu = false
+                        showExploreLibrary = true
+                    },
+                    onCheckUpdates = {
+                        showMenu = false
+                        triggerUpdateCheck()
+                    },
                     onExitBook = {
                         showMenu = false
                         onExitBook()
@@ -476,6 +548,8 @@ private fun ReaderMenuSheet(
     onImportClick: () -> Unit,
     onImportThemeClick: () -> Unit,
     onReplayTutorial: () -> Unit,
+    onExploreLibrary: () -> Unit,
+    onCheckUpdates: () -> Unit,
     onExitBook: () -> Unit,
 ) {
     Column(
@@ -766,6 +840,42 @@ private fun ReaderMenuSheet(
                 ) {
                     Text(
                         text = "Import",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onExploreLibrary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Explorar Biblioteca",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(
+                    onClick = onCheckUpdates,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Atualizações",
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -1417,6 +1527,8 @@ private fun LibraryShelfView(
     errorMessage: String?,
     onImportClick: () -> Unit,
     onImportThemeClick: () -> Unit,
+    onExploreLibrary: () -> Unit,
+    onCheckUpdates: () -> Unit,
     onOpenEntry: (LibraryEntry) -> Unit,
     onRemoveEntry: (LibraryEntry) -> Unit,
 ) {
@@ -1464,6 +1576,40 @@ private fun LibraryShelfView(
             color = accentColor,
             modifier = Modifier.padding(top = 6.dp),
         )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = onExploreLibrary,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = "Explorar Biblioteca",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            OutlinedButton(
+                onClick = onCheckUpdates,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = "Atualizações",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
 
         if (errorMessage != null) {
             Card(
@@ -2172,6 +2318,232 @@ private fun TocOverlay(
                                             color = MaterialTheme.colorScheme.primary,
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreLibraryOverlay(
+    installedBookIds: Set<String>,
+    isThemeInstalled: (String) -> Boolean,
+    onImportBookBytes: (ByteArray) -> Unit,
+    onImportThemeBytes: (ByteArray) -> Unit,
+    onClose: () -> Unit,
+) {
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Books, 1 = Themes
+    var books by remember { mutableStateOf<List<CatalogItem>?>(null) }
+    var themes by remember { mutableStateOf<List<CatalogItem>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
+    var downloadingId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun loadActiveTab(force: Boolean = false) {
+        val alreadyLoaded = if (selectedTab == 0) books != null else themes != null
+        if (alreadyLoaded && !force) return
+        loading = true
+        errorMsg = null
+        scope.launch {
+            val url = if (selectedTab == 0) {
+                CatalogClient.BOOKS_CATALOG_URL
+            } else {
+                CatalogClient.THEMES_CATALOG_URL
+            }
+            runCatching { CatalogClient.fetchCatalog(url) }
+                .onSuccess { items ->
+                    if (selectedTab == 0) books = items else themes = items
+                    loading = false
+                }
+                .onFailure { err ->
+                    errorMsg = "Falha ao carregar catálogo (offline ou rede indisponível): ${err.message}"
+                    loading = false
+                }
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        loadActiveTab(force = false)
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(32f),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.displayCutout)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Explorar Biblioteca",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { loadActiveTab(force = true) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("Recarregar", maxLines = 1, softWrap = false)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = PinkActionBg,
+                        modifier = Modifier.clickable(onClick = onClose),
+                    ) {
+                        Text(
+                            text = "Fechar",
+                            color = PinkActionFg,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+
+            TabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("Livros", maxLines = 1, softWrap = false) },
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("Temas", maxLines = 1, softWrap = false) },
+                )
+            }
+
+            if (statusMsg != null) {
+                Text(
+                    text = statusMsg ?: "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            if (errorMsg != null) {
+                Text(
+                    text = errorMsg ?: "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
+            if (loading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                val items = (if (selectedTab == 0) books else themes).orEmpty()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items.forEach { item ->
+                        val installed = if (selectedTab == 0) {
+                            installedBookIds.contains(item.id)
+                        } else {
+                            isThemeInstalled(item.id)
+                        }
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    val sizeLabel = if (item.sizeBytes >= 1024) {
+                                        "${item.sizeBytes / 1024} KB"
+                                    } else {
+                                        "${item.sizeBytes} B"
+                                    }
+                                    Text(
+                                        text = "v${item.version} • $sizeLabel" +
+                                            if (installed) " • Instalado" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Button(
+                                    enabled = downloadingId == null,
+                                    onClick = {
+                                        downloadingId = item.id
+                                        errorMsg = null
+                                        statusMsg = "Baixando e verificando SHA-256..."
+                                        scope.launch {
+                                            runCatching {
+                                                val bytes = CatalogClient.downloadVerified(
+                                                    item.downloadUrl,
+                                                    item.sha256,
+                                                )
+                                                if (selectedTab == 0) {
+                                                    onImportBookBytes(bytes)
+                                                } else {
+                                                    onImportThemeBytes(bytes)
+                                                }
+                                            }.onSuccess {
+                                                statusMsg = "'${item.title}' instalado com SHA-256 verificado."
+                                                downloadingId = null
+                                            }.onFailure { err ->
+                                                errorMsg = err.message ?: "Erro ao baixar ${item.title}"
+                                                statusMsg = null
+                                                downloadingId = null
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text = if (downloadingId == item.id) {
+                                            "..."
+                                        } else if (installed) {
+                                            "Atualizar"
+                                        } else {
+                                            "Baixar"
+                                        },
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
                                 }
                             }
                         }

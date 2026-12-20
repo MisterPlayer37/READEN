@@ -296,6 +296,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val appVersion = remember {
+                    runCatching {
+                        packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1.3-beta"
+                    }.getOrDefault("0.1.3-beta")
+                }
+
                 ReaderScreen(
                     book = book,
                     state = state,
@@ -304,7 +310,31 @@ class MainActivity : ComponentActivity() {
                     libraryEntries = libraryEntries,
                     activeMap = activeMap,
                     errorMessage = errorMessage,
+                    appVersion = appVersion,
                     audioController = audioController,
+                    isThemeInstalled = { id -> themeStore.loadTheme(id) != null },
+                    onImportBookBytes = { bytes ->
+                        val loaded = java.io.ByteArrayInputStream(bytes).use { stream ->
+                            libraryStore.importFromStream(stream)
+                        }
+                        stateStore.saveLastBookUri(loaded.manifest.id)
+                        libraryEntries = libraryStore.listEntries()
+                        applyLoadedBook(loaded)
+                    },
+                    onImportThemeBytes = { bytes ->
+                        val loadedTheme = java.io.ByteArrayInputStream(bytes).use { stream ->
+                            themeStore.importFromStream(stream)
+                        }
+                        errorMessage = null
+                        activeCustomTheme = loadedTheme
+                        val updatedPrefs = prefs.copy(
+                            themeMode = "custom",
+                            activeCustomThemeId = loadedTheme.theme.id,
+                        )
+                        prefs = updatedPrefs
+                        stateStore.savePrefs(updatedPrefs)
+                        syncRefs(book, state, updatedPrefs)
+                    },
                     onImportClick = {
                         openDocLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
                     },

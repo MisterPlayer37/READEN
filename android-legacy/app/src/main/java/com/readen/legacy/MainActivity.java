@@ -1643,6 +1643,28 @@ public class MainActivity extends Activity {
             panel.addView(btnTrunk);
         }
 
+        Button btnExplore = new Button(this);
+        btnExplore.setText("Explorar Biblioteca");
+        btnExplore.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                showExploreLibraryDialog();
+            }
+        });
+        panel.addView(btnExplore);
+
+        Button btnCheckUpdates = new Button(this);
+        btnCheckUpdates.setText("Verificar atualizações");
+        btnCheckUpdates.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                triggerUpdateCheck();
+            }
+        });
+        panel.addView(btnCheckUpdates);
+
         if (currentBook != null) {
             Button btnExit = new Button(this);
             btnExit.setText("Sair do livro");
@@ -1665,8 +1687,236 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
+    private void triggerUpdateCheck() {
+        String ver = "0.1.3-beta";
+        try {
+            String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (vn != null && !vn.trim().isEmpty()) ver = vn;
+        } catch (Exception ignored) {
+        }
+        Toast.makeText(this, "Verificando atualizações...", Toast.LENGTH_SHORT).show();
+        CatalogClient.checkLatestRelease(ver, new CatalogClient.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Atualizações do READEN")
+                        .setMessage(result)
+                        .setPositiveButton("Fechar", null)
+                        .show();
+            }
+
+            @Override
+            public void onError(String message) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Atualizações do READEN")
+                        .setMessage(message)
+                        .setPositiveButton("Fechar", null)
+                        .show();
+            }
+        });
+    }
+
+    private void showExploreLibraryDialog() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+        LinearLayout tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        final Button btnTabBooks = new Button(this);
+        btnTabBooks.setText("Livros");
+        btnTabBooks.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        final Button btnTabThemes = new Button(this);
+        btnTabThemes.setText("Temas");
+        btnTabThemes.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tabRow.addView(btnTabBooks);
+        tabRow.addView(btnTabThemes);
+        root.addView(tabRow);
+
+        final TextView txtStatus = new TextView(this);
+        txtStatus.setPadding(0, dp(8), 0, dp(8));
+        root.addView(txtStatus);
+
+        ScrollView scroll = new ScrollView(this);
+        final LinearLayout listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(listBox);
+        root.addView(scroll);
+
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Explorar Biblioteca")
+                .setView(root)
+                .setPositiveButton("Fechar", null)
+                .create();
+
+        final Runnable[] loaders = new Runnable[2];
+        loaders[0] = new Runnable() {
+            @Override
+            public void run() {
+                txtStatus.setText("Carregando catálogo de livros...");
+                listBox.removeAllViews();
+                CatalogClient.fetchCatalog(CatalogClient.BOOKS_CATALOG_URL, new CatalogClient.Callback<List<CatalogClient.CatalogItem>>() {
+                    @Override
+                    public void onSuccess(List<CatalogClient.CatalogItem> items) {
+                        txtStatus.setText("Livros disponíveis (" + items.size() + ")");
+                        populateCatalogList(listBox, items, true, txtStatus, dlg);
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        txtStatus.setText("Offline ou erro ao carregar livros: " + message);
+                    }
+                });
+            }
+        };
+        loaders[1] = new Runnable() {
+            @Override
+            public void run() {
+                txtStatus.setText("Carregando catálogo de temas...");
+                listBox.removeAllViews();
+                CatalogClient.fetchCatalog(CatalogClient.THEMES_CATALOG_URL, new CatalogClient.Callback<List<CatalogClient.CatalogItem>>() {
+                    @Override
+                    public void onSuccess(List<CatalogClient.CatalogItem> items) {
+                        txtStatus.setText("Temas disponíveis (" + items.size() + ")");
+                        populateCatalogList(listBox, items, false, txtStatus, dlg);
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        txtStatus.setText("Offline ou erro ao carregar temas: " + message);
+                    }
+                });
+            }
+        };
+
+        btnTabBooks.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                loaders[0].run();
+            }
+        });
+        btnTabThemes.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                loaders[1].run();
+            }
+        });
+
+        dlg.show();
+        loaders[0].run();
+    }
+
+    private void populateCatalogList(
+            final LinearLayout listBox,
+            List<CatalogClient.CatalogItem> items,
+            final boolean isBook,
+            final TextView txtStatus,
+            final AlertDialog parentDlg) {
+        listBox.removeAllViews();
+        Set<String> installedIds = new HashSet<String>();
+        if (isBook) {
+            for (LibraryStore.LibraryEntry e : libraryStore.listEntries()) {
+                installedIds.add(e.id);
+            }
+        }
+        for (final CatalogClient.CatalogItem item : items) {
+            final boolean installed = isBook
+                    ? installedIds.contains(item.id)
+                    : (themeStore.loadTheme(item.id) != null);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(6), 0, dp(6));
+
+            TextView info = new TextView(this);
+            info.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            info.setText(item.title + "\nv" + item.version + (installed ? " • Instalado" : ""));
+
+            final Button btn = new Button(this);
+            btn.setText(installed ? "Atualizar" : "Baixar");
+            btn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    btn.setEnabled(false);
+                    txtStatus.setText("Baixando e verificando SHA-256...");
+                    CatalogClient.downloadVerified(item.downloadUrl, item.sha256, new CatalogClient.Callback<byte[]>() {
+                        @Override
+                        public void onSuccess(byte[] bytes) {
+                            try {
+                                java.io.ByteArrayInputStream bais = new java.io.ByteArrayInputStream(bytes);
+                                if (isBook) {
+                                    ReadenPackageReader.LoadedBook loaded = libraryStore.importFromStream(bais);
+                                    stateStore.saveLastBookUri(loaded.manifest.id);
+                                    parentDlg.dismiss();
+                                    applyLoadedBook(loaded);
+                                } else {
+                                    ThemeStore.LoadedCustomTheme lt = themeStore.importFromStream(bais);
+                                    activeCustomTheme = lt;
+                                    prefs.themeMode = "custom";
+                                    prefs.activeCustomThemeId = lt.theme.id;
+                                    stateStore.savePrefs(prefs);
+                                    txtStatus.setText("Tema '" + item.title + "' instalado (SHA-256 OK).");
+                                    btn.setText("Atualizar");
+                                    btn.setEnabled(true);
+                                    renderCurrentScene();
+                                }
+                            } catch (Exception ex) {
+                                txtStatus.setText("Erro ao importar: " + ex.getMessage());
+                                btn.setEnabled(true);
+                            }
+                        }
+
+                        @Override
+                        public void onError(String message) {
+                            txtStatus.setText("Falha: " + message);
+                            btn.setEnabled(true);
+                        }
+                    });
+                }
+            });
+            row.addView(info);
+            row.addView(btn);
+            listBox.addView(row);
+        }
+    }
+
     private void renderLibraryShelf() {
         containerLibrary.removeAllViews();
+
+        LinearLayout catalogRow = new LinearLayout(this);
+        catalogRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams crLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        crLp.bottomMargin = dp(12);
+        catalogRow.setLayoutParams(crLp);
+
+        Button btnExploreShelf = new Button(this);
+        btnExploreShelf.setText("Explorar Biblioteca");
+        btnExploreShelf.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnExploreShelf.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showExploreLibraryDialog();
+            }
+        });
+        Button btnUpdatesShelf = new Button(this);
+        btnUpdatesShelf.setText("Atualizações");
+        btnUpdatesShelf.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnUpdatesShelf.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                triggerUpdateCheck();
+            }
+        });
+        catalogRow.addView(btnExploreShelf);
+        catalogRow.addView(btnUpdatesShelf);
+        containerLibrary.addView(catalogRow);
+
         List<LibraryStore.LibraryEntry> entries = libraryStore.listEntries();
         txtEmptyState.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
 
