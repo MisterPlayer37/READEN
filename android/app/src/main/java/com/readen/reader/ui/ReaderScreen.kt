@@ -1277,11 +1277,23 @@ private fun NodeReaderBody(
         }
 
         // Full-width top/bottom branch touch zones (icon-only, respecting safe insets)
-        val topBranch = branches.firstOrNull { it.slot == BranchSlot.TOP } ?: branches.firstOrNull()
-        val bottomBranches = if (branches.size > 1) {
+        val isLastChunk = clampedChunkIdx == chunks.size - 1
+        val showBranches = branches.isNotEmpty() && (prefs.continuousScroll || isLastChunk)
+        val topBranch = if (showBranches) {
+            branches.firstOrNull { it.slot == BranchSlot.TOP } ?: branches.firstOrNull()
+        } else {
+            null
+        }
+        val bottomBranches = if (showBranches && branches.size > 1) {
             branches.filter { it != topBranch }
         } else {
             emptyList()
+        }
+        LaunchedEffect(showBranches, clampedChunkIdx) {
+            if (!showBranches) {
+                branchBounds.remove("top")
+                branchBounds.keys.filter { it.startsWith("bot_") }.forEach { branchBounds.remove(it) }
+            }
         }
 
         if (topBranch != null) {

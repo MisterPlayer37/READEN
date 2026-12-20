@@ -1020,7 +1020,8 @@ public class MainActivity extends Activity {
             protectedViews.add(cardEnding);
         }
 
-        renderBranchZones(scene, nodeStyle, theme, themeRootDir);
+        boolean showBranches = prefs.continuousScroll || (clampedChunkIdx == chunks.size() - 1);
+        renderBranchZones(scene, nodeStyle, theme, themeRootDir, showBranches);
         if (currentState != null && !currentState.branchStack.isEmpty()) {
             GradientDrawable chipBg = new GradientDrawable();
             chipBg.setColor(Color.argb(40, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
@@ -1042,10 +1043,11 @@ public class MainActivity extends Activity {
             ReadenModels.Scene scene,
             ReadenModels.NodeStyle nodeStyle,
             ReadenModels.BookTheme theme,
-            File themeRootDir) {
+            File themeRootDir,
+            boolean showBranches) {
         List<ReadenModels.Branch> branches = new ArrayList<ReadenModels.Branch>();
         boolean isCoverPage = scene.isCover || "cover".equals(scene.id);
-        if (!isCoverPage) {
+        if (showBranches && !isCoverPage) {
             if (!scene.branches.isEmpty()) {
                 branches.addAll(scene.branches);
             } else {
