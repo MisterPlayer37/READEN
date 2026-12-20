@@ -10,8 +10,8 @@ android {
         applicationId = "com.readen.legacy"
         minSdk = 19
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0-legacy"
+        versionCode = 5
+        versionName = "0.1.4-beta"
 
         ndk {
             abiFilters += listOf("armeabi-v7a")
@@ -22,6 +22,10 @@ android {
         release {
             isMinifyEnabled = false
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

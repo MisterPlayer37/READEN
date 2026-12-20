@@ -1688,7 +1688,7 @@ public class MainActivity extends Activity {
     }
 
     private void triggerUpdateCheck() {
-        String ver = "0.1.3-beta";
+        String ver = BuildConfig.VERSION_NAME;
         try {
             String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (vn != null && !vn.trim().isEmpty()) ver = vn;

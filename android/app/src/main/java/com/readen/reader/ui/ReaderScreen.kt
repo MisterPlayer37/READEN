@@ -265,7 +265,7 @@ fun ReaderScreen(
     libraryEntries: List<LibraryEntry>,
     activeMap: MapUpdate?,
     errorMessage: String?,
-    appVersion: String = "0.1.3-beta",
+    appVersion: String = com.readen.reader.BuildConfig.VERSION_NAME,
     audioController: AudioPlayerController,
     isThemeInstalled: (String) -> Boolean = { false },
     onImportBookBytes: (ByteArray) -> Unit = {},
@@ -362,6 +362,7 @@ fun ReaderScreen(
                     textColor = palette.text,
                     accentColor = palette.accent,
                     errorMessage = errorMessage,
+                    appVersion = appVersion,
                     onImportClick = onImportClick,
                     onImportThemeClick = onImportThemeClick,
                     onExploreLibrary = { showExploreLibrary = true },
@@ -379,6 +380,7 @@ fun ReaderScreen(
                         textColor = palette.text,
                         accentColor = palette.accent,
                         errorMessage = errorMessage,
+                        appVersion = appVersion,
                         onImportClick = onImportClick,
                         onImportThemeClick = onImportThemeClick,
                         onExploreLibrary = { showExploreLibrary = true },
@@ -1525,6 +1527,7 @@ private fun LibraryShelfView(
     textColor: Color,
     accentColor: Color,
     errorMessage: String?,
+    appVersion: String = com.readen.reader.BuildConfig.VERSION_NAME,
     onImportClick: () -> Unit,
     onImportThemeClick: () -> Unit,
     onExploreLibrary: () -> Unit,
@@ -1571,7 +1574,7 @@ private fun LibraryShelfView(
             "Tema ativo: Padrão do livro"
         }
         Text(
-            text = themeStatus,
+            text = "$themeStatus • v$appVersion",
             style = MaterialTheme.typography.labelMedium,
             color = accentColor,
             modifier = Modifier.padding(top = 6.dp),

@@ -298,8 +298,8 @@ class MainActivity : ComponentActivity() {
 
                 val appVersion = remember {
                     runCatching {
-                        packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1.3-beta"
-                    }.getOrDefault("0.1.3-beta")
+                        packageManager.getPackageInfo(packageName, 0).versionName ?: BuildConfig.VERSION_NAME
+                    }.getOrDefault(BuildConfig.VERSION_NAME)
                 }
 
                 ReaderScreen(
