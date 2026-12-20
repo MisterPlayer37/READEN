@@ -4,6 +4,7 @@ target/
 
 # Build outputs
 dist/*.readen
+out/
 
 # OS & Editor
 .DS_Store
@@ -18,6 +19,8 @@ Thumbs.db
 *.tmp
 *.bak
 .cache/
+__pycache__/
+*.pyc
 
 # Android
 android/.gradle/
