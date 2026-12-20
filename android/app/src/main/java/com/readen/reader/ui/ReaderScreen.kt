@@ -111,6 +111,7 @@ import com.readen.reader.model.TileRect
 import com.readen.reader.model.TocEntry
 import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
+import com.readen.reader.state.SceneChunker
 import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.math.roundToInt
@@ -642,6 +643,21 @@ private fun ReaderMenuSheet(
             )
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Rolagem contínua",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Switch(
+                checked = prefs.continuousScroll,
+                onCheckedChange = { onUpdatePrefs(prefs.copy(continuousScroll = it)) },
+            )
+        }
+
         if (book != null && state != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -825,10 +841,19 @@ private fun NodeReaderBody(
         }
     }
 
-    val canGoBack = state.historyStack.size > 1
+    val chunks = remember(scene.id) { SceneChunker.partition(scene) }
+    val clampedChunkIdx = state.currentChunkIndex.coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
+    val activeBlocks = if (prefs.continuousScroll) scene.blocks else chunks[clampedChunkIdx]
+
+    val canGoBack = state.historyStack.size > 1 || (!prefs.continuousScroll && clampedChunkIdx > 0)
     val nextTarget = scene.next
+    val canGoNext = nextTarget != null || (!prefs.continuousScroll && clampedChunkIdx < chunks.size - 1)
     val scrollState = rememberScrollState()
     var pullDownAccum by remember(scene.id) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(scene.id, clampedChunkIdx, prefs.continuousScroll) {
+        scrollState.scrollTo(0)
+    }
 
     LaunchedEffect(audioController.playingSrc) {
         while (audioController.playingSrc != null) {
@@ -925,7 +950,7 @@ private fun NodeReaderBody(
                     }
                 }
             }
-            .pointerInput(scene.id, canGoBack, nextTarget, prefs.focusMode, topTriggerBandPx) {
+            .pointerInput(scene.id, canGoBack, canGoNext, nextTarget, prefs.focusMode, topTriggerBandPx) {
                 detectTapGestures(
                     onLongPress = { offset ->
                         if (offset.y <= topTriggerBandPx) {
@@ -939,8 +964,8 @@ private fun NodeReaderBody(
                         if (!inProtected) {
                             if (offset.x < size.width * 0.20f && canGoBack) {
                                 onBack()
-                            } else if (offset.x > size.width * 0.60f && nextTarget != null) {
-                                onNext(nextTarget)
+                            } else if (offset.x > size.width * 0.60f && canGoNext) {
+                                onNext(nextTarget ?: scene.id)
                             } else if (prefs.focusMode) {
                                 val hitIdx = paragraphBounds.entries.firstOrNull { it.value.contains(rootTap) }?.key
                                 if (hitIdx != null) {
@@ -981,19 +1006,28 @@ private fun NodeReaderBody(
                 }
             }
 
-            Text(
-                text = scene.title,
-                style = if (isCoverPage) {
-                    MaterialTheme.typography.headlineLarge
-                } else {
-                    MaterialTheme.typography.headlineSmall
-                },
-                fontFamily = fontFamily,
-                fontWeight = FontWeight.Bold,
-                textAlign = if (isCoverPage) TextAlign.Center else TextAlign.Start,
-                color = if (!scene.pageStyle.isNullOrBlank()) palette.accent else palette.text,
-                modifier = if (isCoverPage) Modifier.fillMaxWidth() else Modifier,
-            )
+            if (prefs.continuousScroll || clampedChunkIdx == 0) {
+                Text(
+                    text = scene.title,
+                    style = if (isCoverPage) {
+                        MaterialTheme.typography.headlineLarge
+                    } else {
+                        MaterialTheme.typography.headlineSmall
+                    },
+                    fontFamily = fontFamily,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = if (isCoverPage) TextAlign.Center else TextAlign.Start,
+                    color = if (!scene.pageStyle.isNullOrBlank()) palette.accent else palette.text,
+                    modifier = if (isCoverPage) Modifier.fillMaxWidth() else Modifier,
+                )
+            } else {
+                Text(
+                    text = scene.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = fontFamily,
+                    color = palette.text.copy(alpha = 0.55f),
+                )
+            }
 
             val usePageHighlight = !scene.pageStyle.isNullOrBlank()
             val bodyWrapper: @Composable (@Composable () -> Unit) -> Unit = { inner ->
@@ -1030,7 +1064,7 @@ private fun NodeReaderBody(
 
             bodyWrapper {
                 var textIdx = 0
-                for (block in scene.blocks) {
+                for (block in activeBlocks) {
                     when (block) {
                         is Block.Text -> {
                             val parsed = remember(block.text) { InlineTagParser.parse(block.text) }
@@ -1126,7 +1160,17 @@ private fun NodeReaderBody(
                 }
             }
 
-            if (scene.isEnding) {
+            if (!prefs.continuousScroll && chunks.size > 1) {
+                Text(
+                    text = "${clampedChunkIdx + 1} / ${chunks.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.text.copy(alpha = 0.55f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+
+            if (scene.isEnding && (prefs.continuousScroll || clampedChunkIdx == chunks.size - 1)) {
                 EndingCard(accent = palette.accent, onRestart = onRestart)
             }
         }

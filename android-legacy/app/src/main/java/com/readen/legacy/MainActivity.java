@@ -524,13 +524,22 @@ public class MainActivity extends Activity {
             ReadenModels.Scene entry = loaded.scenesById.get(loaded.manifest.entryScene);
             if (entry != null) activeMap = entry.mapUpdate;
         }
-        enterScene(sceneId, restored, false);
+        int restoredChunk = sceneId.equals(restored.currentSceneId) ? restored.currentChunkIndex : 0;
+        enterScene(sceneId, restored, false, restoredChunk);
         if (!prefs.hasSeenOnboarding) {
             startOnboarding();
         }
     }
 
     private void enterScene(String sceneId, ReaderStateStore.ReaderState state, boolean pushHistory) {
+        enterScene(sceneId, state, pushHistory, 0);
+    }
+
+    private void enterScene(
+            String sceneId,
+            ReaderStateStore.ReaderState state,
+            boolean pushHistory,
+            int chunkIndex) {
         if (currentBook == null) return;
         ReadenModels.Scene scene = currentBook.scenesById.get(sceneId);
         if (scene == null) return;
@@ -576,6 +585,8 @@ public class MainActivity extends Activity {
                 state.branchStack = new ArrayList<String>(state.branchStack.subList(0, idx));
             }
         }
+        int maxChunk = Math.max(0, SceneChunker.partition(scene).size() - 1);
+        state.currentChunkIndex = Math.max(0, Math.min(chunkIndex, maxChunk));
         state.currentSceneId = scene.id;
         state.visitedScenes.add(scene.id);
         state.flags.addAll(scene.setFlags);
@@ -613,18 +624,48 @@ public class MainActivity extends Activity {
 
     private void goBack() {
         if (currentBook == null || currentState == null) return;
+        if (!prefs.continuousScroll && currentState.currentChunkIndex > 0) {
+            currentState.currentChunkIndex -= 1;
+            stateStore.save(currentBook.manifest.id, currentState);
+            renderCurrentScene();
+            scrollReader.post(new Runnable() {
+                @Override
+                public void run() {
+                    scrollReader.scrollTo(0, 0);
+                }
+            });
+            return;
+        }
         if (currentState.historyStack.size() > 1) {
             currentState.historyStack.remove(currentState.historyStack.size() - 1);
             String prevId = currentState.historyStack.get(currentState.historyStack.size() - 1);
-            enterScene(prevId, currentState, false);
+            ReadenModels.Scene prevScene = currentBook.scenesById.get(prevId);
+            int targetChunk = (!prefs.continuousScroll && prevScene != null)
+                    ? Math.max(0, SceneChunker.partition(prevScene).size() - 1)
+                    : 0;
+            enterScene(prevId, currentState, false, targetChunk);
         }
     }
 
     private void goNext() {
         if (currentBook == null || currentState == null) return;
         ReadenModels.Scene scene = currentBook.scenesById.get(currentState.currentSceneId);
-        if (scene != null && scene.next != null) {
-            enterScene(scene.next, currentState, true);
+        if (scene == null) return;
+        List<List<ReadenModels.Block>> chunks = SceneChunker.partition(scene);
+        if (!prefs.continuousScroll && currentState.currentChunkIndex < chunks.size() - 1) {
+            currentState.currentChunkIndex += 1;
+            stateStore.save(currentBook.manifest.id, currentState);
+            renderCurrentScene();
+            scrollReader.post(new Runnable() {
+                @Override
+                public void run() {
+                    scrollReader.scrollTo(0, 0);
+                }
+            });
+            return;
+        }
+        if (scene.next != null) {
+            enterScene(scene.next, currentState, true, 0);
         }
     }
 
@@ -802,14 +843,28 @@ public class MainActivity extends Activity {
             }
         }
 
+        List<List<ReadenModels.Block>> chunks = SceneChunker.partition(scene);
+        int clampedChunkIdx = Math.max(0, Math.min(currentState.currentChunkIndex, chunks.size() - 1));
+        currentState.currentChunkIndex = clampedChunkIdx;
+        List<ReadenModels.Block> activeBlocks = prefs.continuousScroll
+                ? scene.blocks
+                : chunks.get(clampedChunkIdx);
+
         boolean isCoverPage = scene.isCover || "cover".equals(scene.id);
         emptyContainer.setVisibility(View.GONE);
         txtSceneTitle.setVisibility(View.VISIBLE);
         txtSceneTitle.setText(scene.title);
-        txtSceneTitle.setTypeface(tf, Typeface.BOLD);
-        txtSceneTitle.setTextSize(isCoverPage ? 28f : 22f);
-        txtSceneTitle.setGravity(isCoverPage ? Gravity.CENTER_HORIZONTAL : Gravity.START);
-        txtSceneTitle.setTextColor(scene.pageStyle != null ? accentColor : textColor);
+        if (prefs.continuousScroll || clampedChunkIdx == 0) {
+            txtSceneTitle.setTypeface(tf, Typeface.BOLD);
+            txtSceneTitle.setTextSize(isCoverPage ? 28f : 22f);
+            txtSceneTitle.setGravity(isCoverPage ? Gravity.CENTER_HORIZONTAL : Gravity.START);
+            txtSceneTitle.setTextColor(scene.pageStyle != null ? accentColor : textColor);
+        } else {
+            txtSceneTitle.setTypeface(tf, Typeface.NORMAL);
+            txtSceneTitle.setTextSize(13f);
+            txtSceneTitle.setGravity(Gravity.START);
+            txtSceneTitle.setTextColor(Color.argb(140, Color.red(textColor), Color.green(textColor), Color.blue(textColor)));
+        }
 
         containerBlocks.removeAllViews();
         LinearLayout bodyTarget = containerBlocks;
@@ -827,7 +882,7 @@ public class MainActivity extends Activity {
         }
 
         int textIdx = 0;
-        for (ReadenModels.Block block : scene.blocks) {
+        for (ReadenModels.Block block : activeBlocks) {
             if ("text".equals(block.type) && block.text != null) {
                 InlineTagParser.ParsedTextBlock parsed = InlineTagParser.parse(block.text);
                 if (!parsed.cleanText.isEmpty()) {
@@ -882,7 +937,20 @@ public class MainActivity extends Activity {
             }
         }
 
-        cardEnding.setVisibility(scene.isEnding ? View.VISIBLE : View.GONE);
+        if (!prefs.continuousScroll && chunks.size() > 1) {
+            TextView chunkInfo = new TextView(this);
+            chunkInfo.setText((clampedChunkIdx + 1) + " / " + chunks.size());
+            chunkInfo.setTextColor(Color.argb(140, Color.red(textColor), Color.green(textColor), Color.blue(textColor)));
+            chunkInfo.setTextSize(12f);
+            chunkInfo.setGravity(Gravity.CENTER_HORIZONTAL);
+            chunkInfo.setPadding(0, dp(8), 0, dp(8));
+            containerBlocks.addView(chunkInfo);
+        }
+
+        cardEnding.setVisibility(
+                (scene.isEnding && (prefs.continuousScroll || clampedChunkIdx == chunks.size() - 1))
+                        ? View.VISIBLE
+                        : View.GONE);
         if (scene.isEnding) {
             protectedViews.add(cardEnding);
         }
@@ -1311,6 +1379,19 @@ public class MainActivity extends Activity {
             }
         });
         panel.addView(chkFocus);
+
+        CheckBox chkContinuous = new CheckBox(this);
+        chkContinuous.setText("Rolagem contínua");
+        chkContinuous.setChecked(prefs.continuousScroll);
+        chkContinuous.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.continuousScroll = isChecked;
+                stateStore.savePrefs(prefs);
+                renderCurrentScene();
+            }
+        });
+        panel.addView(chkContinuous);
 
         CheckBox chkJustify = new CheckBox(this);
         chkJustify.setText("Texto justificado");

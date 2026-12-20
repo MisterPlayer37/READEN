@@ -32,6 +32,7 @@ import com.readen.reader.state.ReaderNavigation
 import com.readen.reader.state.ReaderPrefs
 import com.readen.reader.state.ReaderState
 import com.readen.reader.state.ReaderStateStore
+import com.readen.reader.state.SceneChunker
 import com.readen.reader.ui.AudioPlayerController
 import com.readen.reader.ui.ReaderScreen
 import java.io.File
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
                     targetId: String,
                     current: ReaderState,
                     pushHistory: Boolean,
+                    chunkIndex: Int = 0,
                 ): ReaderState {
                     val scene = loaded.scenesById[targetId] ?: return current
                     audioController.stop()
@@ -141,8 +143,12 @@ class MainActivity : ComponentActivity() {
                         else -> current.branchStack
                     }
 
+                    val maxChunk = (SceneChunker.partition(scene).size - 1).coerceAtLeast(0)
+                    val clampedChunk = chunkIndex.coerceIn(0, maxChunk)
+
                     val updated = current.copy(
                         currentSceneId = scene.id,
+                        currentChunkIndex = clampedChunk,
                         historyStack = nextHistory,
                         branchStack = syncedBranchStack,
                         visitedScenes = current.visitedScenes + scene.id,
@@ -172,7 +178,8 @@ class MainActivity : ComponentActivity() {
                     }
                     activeMap = loaded.scenesById[validSceneId]?.mapUpdate
                         ?: loaded.scenesById[loaded.manifest.entryScene]?.mapUpdate
-                    state = enterScene(loaded, validSceneId, restored, pushHistory = false)
+                    val restoredChunk = if (validSceneId == restored.currentSceneId) restored.currentChunkIndex else 0
+                    state = enterScene(loaded, validSceneId, restored, pushHistory = false, chunkIndex = restoredChunk)
                 }
 
                 fun openBook(uri: Uri) {
@@ -337,13 +344,35 @@ class MainActivity : ComponentActivity() {
                     onBack = {
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        val (prevId, nextState) = ReaderNavigation.stepBack(s) ?: return@ReaderScreen
-                        state = enterScene(b, prevId, nextState, pushHistory = false)
+                        if (!prefs.continuousScroll && s.currentChunkIndex > 0) {
+                            val updated = s.copy(currentChunkIndex = s.currentChunkIndex - 1)
+                            state = updated
+                            stateStore.save(b.manifest.id, updated)
+                            syncRefs(b, updated, prefs)
+                        } else {
+                            val (prevId, nextState) = ReaderNavigation.stepBack(s) ?: return@ReaderScreen
+                            val prevScene = b.scenesById[prevId]
+                            val targetChunk = if (!prefs.continuousScroll && prevScene != null) {
+                                (SceneChunker.partition(prevScene).size - 1).coerceAtLeast(0)
+                            } else {
+                                0
+                            }
+                            state = enterScene(b, prevId, nextState, pushHistory = false, chunkIndex = targetChunk)
+                        }
                     },
                     onNext = { targetId ->
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        state = enterScene(b, targetId, s, pushHistory = true)
+                        val scene = b.scenesById[s.currentSceneId] ?: return@ReaderScreen
+                        val chunks = SceneChunker.partition(scene)
+                        if (!prefs.continuousScroll && s.currentChunkIndex < chunks.size - 1) {
+                            val updated = s.copy(currentChunkIndex = s.currentChunkIndex + 1)
+                            state = updated
+                            stateStore.save(b.manifest.id, updated)
+                            syncRefs(b, updated, prefs)
+                        } else if (scene.next != null || targetId != s.currentSceneId) {
+                            state = enterScene(b, targetId, s, pushHistory = true, chunkIndex = 0)
+                        }
                     },
                     onSelectBranch = { branch ->
                         val b = book ?: return@ReaderScreen

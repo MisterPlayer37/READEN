@@ -28,10 +28,12 @@ public class ReaderStateStore {
         public boolean hasSeenOnboarding = false;
         public String themeMode = "book";
         public String activeCustomThemeId = null;
+        public boolean continuousScroll = false;
     }
 
     public static class ReaderState {
         public String currentSceneId;
+        public int currentChunkIndex;
         public List<String> historyStack;
         public List<String> branchStack;
         public Set<String> visitedScenes;
@@ -92,6 +94,7 @@ public class ReaderStateStore {
         rp.themeMode = prefs.getString("pref_theme_mode", "book");
         if (rp.themeMode == null) rp.themeMode = "book";
         rp.activeCustomThemeId = prefs.getString("pref_custom_theme_id", null);
+        rp.continuousScroll = prefs.getBoolean("pref_continuous_scroll", false);
         return rp;
     }
 
@@ -106,7 +109,8 @@ public class ReaderStateStore {
                 .putBoolean("pref_show_audio", rp.showAudioBlocks)
                 .putBoolean("pref_show_transcripts", rp.showTranscripts)
                 .putBoolean("pref_has_seen_onboarding", rp.hasSeenOnboarding)
-                .putString("pref_theme_mode", rp.themeMode);
+                .putString("pref_theme_mode", rp.themeMode)
+                .putBoolean("pref_continuous_scroll", rp.continuousScroll);
         if (rp.activeCustomThemeId == null) {
             ed.remove("pref_custom_theme_id");
         } else {
@@ -124,7 +128,8 @@ public class ReaderStateStore {
         Set<String> flags = prefs.getStringSet(key(bookId, "flags"), new HashSet<String>());
         Map<String, String> entities = decodeEntityStates(prefs.getString(key(bookId, "entities"), null));
         boolean freeMode = prefs.getBoolean(key(bookId, "free_mode"), false);
-        return new ReaderState(
+        int chunkIdx = Math.max(0, prefs.getInt(key(bookId, "chunk_index"), 0));
+        ReaderState rs = new ReaderState(
                 sceneId,
                 history,
                 branches,
@@ -132,11 +137,14 @@ public class ReaderStateStore {
                 flags != null ? flags : new HashSet<String>(),
                 entities,
                 freeMode);
+        rs.currentChunkIndex = chunkIdx;
+        return rs;
     }
 
     public void save(String bookId, ReaderState state) {
         prefs.edit()
                 .putString(key(bookId, "scene"), state.currentSceneId)
+                .putInt(key(bookId, "chunk_index"), Math.max(0, state.currentChunkIndex))
                 .putString(key(bookId, "history"), new JSONArray(state.historyStack).toString())
                 .putString(key(bookId, "branch_stack"), new JSONArray(state.branchStack).toString())
                 .putStringSet(key(bookId, "visited"), new HashSet<String>(state.visitedScenes))
@@ -149,6 +157,7 @@ public class ReaderStateStore {
     public void clear(String bookId) {
         prefs.edit()
                 .remove(key(bookId, "scene"))
+                .remove(key(bookId, "chunk_index"))
                 .remove(key(bookId, "history"))
                 .remove(key(bookId, "branch_stack"))
                 .remove(key(bookId, "visited"))

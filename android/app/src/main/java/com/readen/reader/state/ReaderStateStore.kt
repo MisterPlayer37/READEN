@@ -17,10 +17,12 @@ data class ReaderPrefs(
     val hasSeenOnboarding: Boolean = false,
     val themeMode: String = "book", // "book" | "custom"
     val activeCustomThemeId: String? = null,
+    val continuousScroll: Boolean = false,
 )
 
 data class ReaderState(
     val currentSceneId: String,
+    val currentChunkIndex: Int = 0,
     val historyStack: List<String>,
     val branchStack: List<String> = emptyList(),
     val visitedScenes: Set<String>,
@@ -53,6 +55,7 @@ class ReaderStateStore(context: Context) {
         hasSeenOnboarding = prefs.getBoolean("pref_has_seen_onboarding", false),
         themeMode = prefs.getString("pref_theme_mode", "book") ?: "book",
         activeCustomThemeId = prefs.getString("pref_custom_theme_id", null),
+        continuousScroll = prefs.getBoolean("pref_continuous_scroll", false),
     )
 
     fun savePrefs(readerPrefs: ReaderPrefs) {
@@ -67,6 +70,7 @@ class ReaderStateStore(context: Context) {
             .putBoolean("pref_show_transcripts", readerPrefs.showTranscripts)
             .putBoolean("pref_has_seen_onboarding", readerPrefs.hasSeenOnboarding)
             .putString("pref_theme_mode", readerPrefs.themeMode)
+            .putBoolean("pref_continuous_scroll", readerPrefs.continuousScroll)
             .apply {
                 if (readerPrefs.activeCustomThemeId == null) remove("pref_custom_theme_id")
                 else putString("pref_custom_theme_id", readerPrefs.activeCustomThemeId)
@@ -76,6 +80,7 @@ class ReaderStateStore(context: Context) {
 
     fun load(bookId: String, defaultEntryScene: String): ReaderState {
         val sceneId = prefs.getString(key(bookId, "scene"), defaultEntryScene) ?: defaultEntryScene
+        val chunkIndex = prefs.getInt(key(bookId, "chunk_index"), 0).coerceAtLeast(0)
         val history = decodeHistory(prefs.getString(key(bookId, "history"), null), sceneId)
         val branches = decodeStringList(prefs.getString(key(bookId, "branch_stack"), null))
         val visited = prefs.getStringSet(key(bookId, "visited"), emptySet())?.toSet() ?: emptySet()
@@ -84,6 +89,7 @@ class ReaderStateStore(context: Context) {
         val freeMode = prefs.getBoolean(key(bookId, "free_mode"), false)
         return ReaderState(
             currentSceneId = sceneId,
+            currentChunkIndex = chunkIndex,
             historyStack = history,
             branchStack = branches,
             visitedScenes = visited,
@@ -96,6 +102,7 @@ class ReaderStateStore(context: Context) {
     fun save(bookId: String, state: ReaderState) {
         prefs.edit()
             .putString(key(bookId, "scene"), state.currentSceneId)
+            .putInt(key(bookId, "chunk_index"), state.currentChunkIndex.coerceAtLeast(0))
             .putString(key(bookId, "history"), JSONArray(state.historyStack).toString())
             .putString(key(bookId, "branch_stack"), JSONArray(state.branchStack).toString())
             .putStringSet(key(bookId, "visited"), state.visitedScenes)
@@ -108,6 +115,7 @@ class ReaderStateStore(context: Context) {
     fun clear(bookId: String) {
         prefs.edit()
             .remove(key(bookId, "scene"))
+            .remove(key(bookId, "chunk_index"))
             .remove(key(bookId, "history"))
             .remove(key(bookId, "branch_stack"))
             .remove(key(bookId, "visited"))
