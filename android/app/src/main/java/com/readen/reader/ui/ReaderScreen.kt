@@ -11,9 +11,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +78,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -896,50 +898,64 @@ private fun NodeReaderBody(
     val paragraphBounds = remember(scene.id) { mutableStateMapOf<Int, Rect>() }
     var activeParagraphIdx by remember(scene.id) { mutableIntStateOf(0) }
 
+    val density = LocalDensity.current
+    val topTriggerBandPx = with(density) { (cutoutTop + 64.dp).toPx() }
+    val swipeThresholdPx = with(density) { 48.dp.toPx() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(nestedScrollConn)
             .onGloballyPositioned { rootTopLeft = it.positionInRoot() }
-            .pointerInput(scene.id, canGoBack, nextTarget, prefs.focusMode) {
-                detectTapGestures { offset ->
-                    val rootTap = rootTopLeft + offset
-                    val inProtected = audioBounds.values.any { it.contains(rootTap) } ||
-                        branchBounds.values.any { it.contains(rootTap) }
-                    if (!inProtected) {
-                        if (offset.x < size.width * 0.20f && canGoBack) {
-                            onBack()
-                        } else if (offset.x > size.width * 0.60f && nextTarget != null) {
-                            onNext(nextTarget)
-                        } else if (prefs.focusMode) {
-                            val hitIdx = paragraphBounds.entries.firstOrNull { it.value.contains(rootTap) }?.key
-                            if (hitIdx != null) {
-                                activeParagraphIdx = hitIdx
-                            }
+            .pointerInput(scene.id, topTriggerBandPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (down.position.y > topTriggerBandPx) return@awaitEachGesture
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dx = change.position.x - down.position.x
+                        val dy = change.position.y - down.position.y
+                        if (dy > swipeThresholdPx && dy > kotlin.math.abs(dx) * 1.8f) {
+                            change.consume()
+                            onOpenMenu()
+                            break
                         }
                     }
                 }
+            }
+            .pointerInput(scene.id, canGoBack, nextTarget, prefs.focusMode, topTriggerBandPx) {
+                detectTapGestures(
+                    onLongPress = { offset ->
+                        if (offset.y <= topTriggerBandPx) {
+                            onOpenMenu()
+                        }
+                    },
+                    onTap = { offset ->
+                        val rootTap = rootTopLeft + offset
+                        val inProtected = audioBounds.values.any { it.contains(rootTap) } ||
+                            branchBounds.values.any { it.contains(rootTap) }
+                        if (!inProtected) {
+                            if (offset.x < size.width * 0.20f && canGoBack) {
+                                onBack()
+                            } else if (offset.x > size.width * 0.60f && nextTarget != null) {
+                                onNext(nextTarget)
+                            } else if (prefs.focusMode) {
+                                val hitIdx = paragraphBounds.entries.firstOrNull { it.value.contains(rootTap) }?.key
+                                if (hitIdx != null) {
+                                    activeParagraphIdx = hitIdx
+                                }
+                            }
+                        }
+                    },
+                )
             },
     ) {
         // Center reading area
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(scene.id) {
-                    var dragY = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { dragY = 0f },
-                        onVerticalDrag = { _, dragAmount ->
-                            if (scrollState.value == 0 && dragAmount > 0f) {
-                                dragY += dragAmount
-                                if (dragY > 72f) {
-                                    dragY = 0f
-                                    onOpenMenu()
-                                }
-                            }
-                        },
-                    )
-                }
                 .verticalScroll(scrollState)
                 .padding(
                     start = 24.dp,

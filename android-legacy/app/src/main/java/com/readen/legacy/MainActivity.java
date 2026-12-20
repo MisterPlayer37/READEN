@@ -113,6 +113,8 @@ public class MainActivity extends Activity {
 
     private float downX;
     private float downY;
+    private boolean downInTopZone = false;
+    private long downTimeMs = 0L;
     private int touchSlop;
     private boolean menuOpen = false;
 
@@ -311,16 +313,26 @@ public class MainActivity extends Activity {
             if (action == MotionEvent.ACTION_DOWN) {
                 downX = ev.getRawX();
                 downY = ev.getRawY();
+                downTimeMs = System.currentTimeMillis();
+                int[] loc = new int[2];
+                rootContainer.getLocationOnScreen(loc);
+                float localDownY = downY - loc[1];
+                downInTopZone = localDownY <= dp(64) + getStatusBarHeightPx();
             } else if (action == MotionEvent.ACTION_UP) {
                 float upX = ev.getRawX();
                 float upY = ev.getRawY();
                 float dx = upX - downX;
                 float dy = upY - downY;
 
-                // Center swipe-down gesture to open reader menu
-                if (scrollReader.getScrollY() == 0
-                        && dy > dp(48)
-                        && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+                // Top-header swipe-down gesture (angular dominance dy > dx * 1.8) or top-band long-press fallback
+                if (downInTopZone && dy > dp(48) && dy > Math.abs(dx) * 1.8f) {
+                    showReaderMenu();
+                    return true;
+                }
+                if (downInTopZone
+                        && Math.abs(dx) < touchSlop
+                        && Math.abs(dy) < touchSlop
+                        && (System.currentTimeMillis() - downTimeMs) >= 500L) {
                     showReaderMenu();
                     return true;
                 }
@@ -341,6 +353,11 @@ public class MainActivity extends Activity {
             }
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    private int getStatusBarHeightPx() {
+        int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return resId > 0 ? getResources().getDimensionPixelSize(resId) : 0;
     }
 
     private boolean isInsideProtectedView(float rawX, float rawY) {
