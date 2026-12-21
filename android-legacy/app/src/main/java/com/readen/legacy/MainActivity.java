@@ -1358,9 +1358,17 @@ public class MainActivity extends Activity {
 
     private void showReaderMenu() {
         menuOpen = true;
+        ScrollView menuScroll = new ScrollView(this);
+        menuScroll.setVerticalScrollBarEnabled(true);
+        menuScroll.setScrollbarFadingEnabled(false);
+        menuScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(12), dp(18), dp(12));
+        menuScroll.addView(panel, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT));
 
         final TextView fontLabel = new TextView(this);
         fontLabel.setText("Tamanho da fonte: " + Math.round(prefs.fontSizeSp) + " sp");
@@ -1524,7 +1532,7 @@ public class MainActivity extends Activity {
 
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(currentBook != null ? currentBook.manifest.title : "READEN")
-                .setView(panel)
+                .setView(menuScroll)
                 .setPositiveButton("Fechar", null)
                 .setOnDismissListener(new DialogInterface.OnDismissListener() {
                     @Override
