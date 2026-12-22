@@ -11,7 +11,7 @@ use std::process;
 use anyhow::{Result, bail};
 
 use crate::md_builder::{build_from_markdown, init_book, parse_manuscript_full};
-use crate::packer::{inspect_package, pack_book, pack_theme};
+use crate::packer::{inspect_package, pack_book, pack_book_split_assets, pack_theme};
 use crate::validator::{ValidationReport, render_mermaid_graph, validate_book};
 
 fn print_report(report: &ValidationReport) {
@@ -53,16 +53,26 @@ fn run(args: &[String]) -> Result<()> {
         }
         "pack" => {
             let book_dir = args.get(2).ok_or_else(|| {
-                anyhow::anyhow!("usage: readen-cli pack <book_dir> <out_file.readen>")
+                anyhow::anyhow!("usage: readen-cli pack <book_dir> <out_file.readen> [--split-assets]")
             })?;
             let out_file = args.get(3).ok_or_else(|| {
-                anyhow::anyhow!("usage: readen-cli pack <book_dir> <out_file.readen>")
+                anyhow::anyhow!("usage: readen-cli pack <book_dir> <out_file.readen> [--split-assets]")
             })?;
-            let report = pack_book(Path::new(book_dir), Path::new(out_file))?;
-            for w in &report.warnings {
-                eprintln!("warning: {w}");
+            let split_assets = args.iter().skip(4).any(|a| a == "--split-assets");
+            if split_assets {
+                let (report, assets_out) =
+                    pack_book_split_assets(Path::new(book_dir), Path::new(out_file))?;
+                for w in &report.warnings {
+                    eprintln!("warning: {w}");
+                }
+                println!("packed {out_file} + {}", assets_out.display());
+            } else {
+                let report = pack_book(Path::new(book_dir), Path::new(out_file))?;
+                for w in &report.warnings {
+                    eprintln!("warning: {w}");
+                }
+                println!("packed {out_file}");
             }
-            println!("packed {out_file}");
         }
         "pack-theme" => {
             let theme_dir = args.get(2).ok_or_else(|| {
@@ -993,5 +1003,59 @@ Retorno.
         fs::remove_file(theme_dir.join("tilemap.png")).unwrap();
         let err = pack_theme(&theme_dir, &out).unwrap_err();
         assert!(err.to_string().contains("tilemap.png"));
+    }
+
+    #[test]
+    fn pack_split_assets_emits_companion_readenassets_and_manifest_hashes() {
+        let tmp = TempDir::new("split_assets");
+        let book_dir = tmp.path().join("book");
+        fs::create_dir_all(book_dir.join("scenes")).unwrap();
+        fs::create_dir_all(book_dir.join("assets/img")).unwrap();
+        fs::write(book_dir.join("assets/img/hero.webp"), b"RIFFWEBPDATA").unwrap();
+        fs::write(
+            book_dir.join("manifest.json"),
+            r#"{
+  "format_version": "0.3",
+  "id": "split-test",
+  "title": "Split Test",
+  "author": "Tester",
+  "entry_scene": "s1",
+  "scenes": ["scenes/s1.json"]
+}"#,
+        )
+        .unwrap();
+        fs::write(
+            book_dir.join("scenes/s1.json"),
+            r#"{
+  "id": "s1",
+  "title": "Start",
+  "blocks": [{ "type": "text", "text": "\\img{assets/img/hero.webp} Hello." }],
+  "is_ending": true
+}"#,
+        )
+        .unwrap();
+
+        let out_readen = tmp.path().join("split-test.readen");
+        let (_report, out_assets) =
+            pack_book_split_assets(&book_dir, &out_readen).expect("split pack should succeed");
+        assert!(out_readen.is_file());
+        assert!(out_assets.is_file());
+        assert_eq!(out_assets.extension().and_then(|s| s.to_str()), Some("readenassets"));
+
+        let mut light_zip = zip::ZipArchive::new(fs::File::open(&out_readen).unwrap()).unwrap();
+        assert!(light_zip.by_name("scenes/s1.json").is_ok());
+        assert!(light_zip.by_name("assets/img/hero.webp").is_err());
+
+        let mut manifest_raw = String::new();
+        std::io::Read::read_to_string(&mut light_zip.by_name("manifest.json").unwrap(), &mut manifest_raw).unwrap();
+        let parsed: crate::manifest::Manifest = serde_json::from_str(&manifest_raw).unwrap();
+        let comp = parsed.companion_assets.expect("companion_assets must be populated");
+        assert_eq!(comp.file, "split-test.readenassets");
+        assert_eq!(comp.sha256.len(), 64);
+        assert_eq!(comp.size_bytes, fs::metadata(&out_assets).unwrap().len());
+
+        let mut assets_zip = zip::ZipArchive::new(fs::File::open(&out_assets).unwrap()).unwrap();
+        assert!(assets_zip.by_name("manifest.json").is_ok());
+        assert!(assets_zip.by_name("assets/img/hero.webp").is_ok());
     }
 }

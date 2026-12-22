@@ -1,14 +1,14 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::manifest::{Manifest, Theme};
+use crate::manifest::{CompanionAssets, Manifest, Theme};
 use crate::scene::Block;
 use crate::validator::{
     ValidationReport, build_toc, extract_inline_asset_paths, is_safe_relative_path, validate_book,
@@ -39,34 +39,106 @@ fn write_zip_entry(
     Ok(())
 }
 
-pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
-    let report = validate_book(book_dir);
-    if !report.is_ok() {
-        bail!("validation failed:\n{}", report.errors.join("\n"));
+#[derive(Debug, Serialize)]
+pub struct CompanionAssetFile {
+    pub path: String,
+    pub kind: String,
+    pub sha256: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CompanionAssetsManifest {
+    pub format_version: String,
+    pub book_id: String,
+    pub files: Vec<CompanionAssetFile>,
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
     }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
 
-    let manifest = report
-        .manifest
-        .as_ref()
-        .context("missing manifest after validation")?;
-
-    if let Some(parent) = out_file.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create '{}'", parent.display()))?;
+    for chunk in msg.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([chunk[i * 4], chunk[i * 4 + 1], chunk[i * 4 + 2], chunk[i * 4 + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
     }
+    let mut out = String::with_capacity(64);
+    for word in h {
+        out.push_str(&format!("{word:08x}"));
+    }
+    out
+}
 
-    let file = File::create(out_file)
-        .with_context(|| format!("failed to create '{}'", out_file.display()))?;
-    let mut zip = ZipWriter::new(file);
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+fn classify_asset_kind(rel_path: &str) -> String {
+    let lower = rel_path.to_lowercase();
+    if lower.ends_with(".m4a") || lower.ends_with(".wav") || lower.ends_with(".mp3") || lower.ends_with(".ogg") {
+        "audio".to_string()
+    } else if lower.ends_with(".svg") || lower.contains("/maps/") {
+        "map".to_string()
+    } else if lower.ends_with(".webp") || lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        "image".to_string()
+    } else {
+        "other".to_string()
+    }
+}
 
+fn collect_asset_entries(
+    book_dir: &Path,
+    manifest: &Manifest,
+    report: &ValidationReport,
+) -> BTreeSet<String> {
     let mut entries: BTreeSet<String> = BTreeSet::new();
-    entries.insert("manifest.json".to_string());
-    for scene_path in &manifest.scenes {
-        entries.insert(scene_path.clone());
-    }
     if let Some(assets) = &manifest.assets {
         for a in &assets.audio {
             entries.insert(a.clone());
@@ -132,6 +204,38 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
             }
         }
     }
+    entries
+}
+
+pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
+    let report = validate_book(book_dir);
+    if !report.is_ok() {
+        bail!("validation failed:\n{}", report.errors.join("\n"));
+    }
+
+    let manifest = report
+        .manifest
+        .as_ref()
+        .context("missing manifest after validation")?;
+
+    if let Some(parent) = out_file.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create '{}'", parent.display()))?;
+    }
+
+    let file = File::create(out_file)
+        .with_context(|| format!("failed to create '{}'", out_file.display()))?;
+    let mut zip = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+    let mut entries: BTreeSet<String> = BTreeSet::new();
+    entries.insert("manifest.json".to_string());
+    for scene_path in &manifest.scenes {
+        entries.insert(scene_path.clone());
+    }
+    entries.extend(collect_asset_entries(book_dir, manifest, &report));
 
     for entry in entries {
         write_zip_entry(&mut zip, book_dir, &entry, options)?;
@@ -146,6 +250,102 @@ pub fn pack_book(book_dir: &Path, out_file: &Path) -> Result<ValidationReport> {
 
     zip.finish().context("failed to finalize .readen archive")?;
     Ok(report)
+}
+
+pub fn pack_book_split_assets(book_dir: &Path, out_file: &Path) -> Result<(ValidationReport, PathBuf)> {
+    let report = validate_book(book_dir);
+    if !report.is_ok() {
+        bail!("validation failed:\n{}", report.errors.join("\n"));
+    }
+
+    let manifest = report
+        .manifest
+        .as_ref()
+        .context("missing manifest after validation")?;
+
+    if let Some(parent) = out_file.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create '{}'", parent.display()))?;
+    }
+
+    let assets_out = out_file.with_extension("readenassets");
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let asset_entries = collect_asset_entries(book_dir, manifest, &report);
+
+    {
+        let af = File::create(&assets_out)
+            .with_context(|| format!("failed to create '{}'", assets_out.display()))?;
+        let mut azip = ZipWriter::new(af);
+        let mut companion_files = Vec::new();
+
+        for rel_path in &asset_entries {
+            let full_path = book_dir.join(rel_path);
+            let bytes = fs::read(&full_path)
+                .with_context(|| format!("failed to read '{}'", full_path.display()))?;
+            companion_files.push(CompanionAssetFile {
+                path: rel_path.clone(),
+                kind: classify_asset_kind(rel_path),
+                sha256: sha256_hex(&bytes),
+                size_bytes: bytes.len() as u64,
+            });
+            azip.start_file(rel_path, options)
+                .with_context(|| format!("failed to add '{rel_path}' to .readenassets"))?;
+            azip.write_all(&bytes)
+                .with_context(|| format!("failed to write '{rel_path}' to .readenassets"))?;
+        }
+
+        let companion_manifest = CompanionAssetsManifest {
+            format_version: "0.1".to_string(),
+            book_id: manifest.id.clone(),
+            files: companion_files,
+        };
+        azip.start_file("manifest.json", options)
+            .context("failed to add manifest.json to .readenassets")?;
+        azip.write_all(serde_json::to_string_pretty(&companion_manifest)?.as_bytes())
+            .context("failed to write manifest.json to .readenassets")?;
+        azip.finish().context("failed to finalize .readenassets archive")?;
+    }
+
+    let assets_bytes = fs::read(&assets_out)
+        .with_context(|| format!("failed to read '{}'", assets_out.display()))?;
+    let assets_sha = sha256_hex(&assets_bytes);
+    let assets_size = assets_bytes.len() as u64;
+    let assets_file_name = assets_out
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("assets.readenassets")
+        .to_string();
+
+    let mut light_manifest = manifest.clone();
+    light_manifest.companion_assets = Some(CompanionAssets {
+        file: assets_file_name,
+        sha256: assets_sha,
+        size_bytes: assets_size,
+    });
+
+    let file = File::create(out_file)
+        .with_context(|| format!("failed to create '{}'", out_file.display()))?;
+    let mut zip = ZipWriter::new(file);
+    zip.start_file("manifest.json", options)
+        .context("failed to add manifest.json to .readen")?;
+    zip.write_all(serde_json::to_string_pretty(&light_manifest)?.as_bytes())
+        .context("failed to write manifest.json to .readen")?;
+
+    for scene_path in &manifest.scenes {
+        write_zip_entry(&mut zip, book_dir, scene_path, options)?;
+    }
+
+    let toc = build_toc(manifest, &report.scenes);
+    let toc_json = serde_json::to_string_pretty(&toc)?;
+    zip.start_file("toc.json", options)
+        .context("failed to add toc.json to .readen")?;
+    zip.write_all(toc_json.as_bytes())
+        .context("failed to write toc.json to .readen")?;
+
+    zip.finish().context("failed to finalize .readen archive")?;
+    Ok((report, assets_out))
 }
 
 pub fn inspect_package(package_path: &Path) -> Result<InspectSummary> {

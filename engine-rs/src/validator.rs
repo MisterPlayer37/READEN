@@ -580,6 +580,7 @@ pub fn render_mermaid_graph(entry_scene: &str, scenes: &[Scene]) -> String {
         tilemaps: Default::default(),
         compat_lenient: true,
         cover: None,
+        companion_assets: None,
     };
     let toc = build_toc(&dummy_manifest, scenes);
     let toc_by_id: HashMap<&str, &TocEntry> =

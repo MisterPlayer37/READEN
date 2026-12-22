@@ -26,6 +26,15 @@ pub struct Manifest {
     pub compat_lenient: bool,
     #[serde(default)]
     pub cover: Option<CoverSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_assets: Option<CompanionAssets>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CompanionAssets {
+    pub file: String,
+    pub sha256: String,
+    pub size_bytes: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

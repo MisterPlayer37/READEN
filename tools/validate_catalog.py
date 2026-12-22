@@ -65,6 +65,24 @@ def validate_manifest(path: Path, expected_branch: str, expected_ext: str) -> Li
         if not isinstance(size_bytes, int) or size_bytes <= 0:
             errors.append(f"{prefix}: size_bytes must be a positive integer")
 
+        # Optional companion .readenassets / on-demand asset fields
+        assets_url = item.get("assets_url")
+        if assets_url is not None:
+            if not isinstance(assets_url, str) or not assets_url.startswith("https://") or not assets_url.endswith(".readenassets"):
+                errors.append(f"{prefix}: assets_url must be an https:// URL ending with .readenassets")
+        assets_sha = item.get("assets_sha256")
+        if assets_sha is not None:
+            if not isinstance(assets_sha, str) or not SHA256_RE.match(assets_sha.lower()):
+                errors.append(f"{prefix}: assets_sha256 must be 64 lowercase hex chars")
+        assets_size = item.get("assets_size_bytes")
+        if assets_size is not None:
+            if not isinstance(assets_size, int) or assets_size <= 0:
+                errors.append(f"{prefix}: assets_size_bytes must be a positive integer")
+        assets_base = item.get("assets_base_url")
+        if assets_base is not None:
+            if not isinstance(assets_base, str) or not assets_base.startswith("https://"):
+                errors.append(f"{prefix}: assets_base_url must be an https:// URL")
+
     return errors
 
 
