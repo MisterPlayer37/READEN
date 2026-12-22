@@ -38,3 +38,7 @@ android-legacy/app/build/
 android-legacy/local.properties
 
 android/.kotlin/
+Manuscrito Revisado e Notas Editoriais — A Ilha-Continente.md
+manuscript.md
+src-book/a-ilha-continente/
+tools/update_catalog_hashes.py

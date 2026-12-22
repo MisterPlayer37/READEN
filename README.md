@@ -16,8 +16,9 @@ O **Projeto READEN** propõe uma experiência literária contínua onde texto, e
 Diferente de livros-jogo tradicionais ou *visual novels* pesadas, o READEN trata cada obra como um **grafo estático de nós (`from/to`)** empacotado em um arquivo `.readen` (ZIP declarativo), lido por um aplicativo leve, offline e focado em concentração:
 
 - **Navegação tátil invisível:** `20%` à esquerda volta no histórico real; `40%` à direita avança linearmente. Sem setas poluindo a leitura.
-- **Paginação reativa (`v0.1.3-beta`):** cenas longas são fatiadas automaticamente em blocos paginados (*Paged* por padrão) de acordo com tela, tamanho de fonte e espaçamento — preservando âncoras e ocultando escolhas até o último bloco da cena (com opção *Rolagem contínua* no menu).
-- **Menu sem conflito de rolagem:** deslizar para baixo a partir da faixa superior (~64dp) abre o menu de leitura em qualquer ponto do capítulo.
+- **Paginação reativa (`v0.1.5-beta`):** cenas longas são fatiadas automaticamente em blocos paginados (*Paged* por padrão) de acordo com tela, tamanho de fonte e espaçamento — preservando âncoras, restaurando o bloco exato ao voltar de ramificações e ocultando escolhas até o último bloco da cena (com opção *Rolagem contínua* no menu).
+- **Formatação inline rica:** suporte a `**negrito**`, `*itálico*`, `__sublinhado__`, `^título^` e equivalentes LaTeX (`\textbf{}`, `\textit{}`, `\underline{}`) diretamente nos blocos de texto.
+- **Menu sem conflito de rolagem:** deslizar para baixo a partir da faixa superior (~64dp) abre o menu de leitura em qualquer ponto do capítulo (com menu rolável também no `android-legacy/` API 19).
 - **Bifurcações discretas:** desvios e *side quests* aparecem como zonas de toque sutis no topo/base (preenchidas com o *tilemap* do cenário), permitindo explorar caminhos alternativos sem quebrar o ritmo da história principal.
 - **Atlas Vivo controlado por texto:** um mapa com *pan/zoom* em tela cheia que evolui conforme você avança na leitura — cidades queimam, rotas se revelam e estruturas mudam de estado a partir de eventos na própria prosa.
 - **Estímulos sob controle do leitor:** player de áudio minimalista em barra fina, transcrição oculta por padrão e opção de ligar/desligar áudio e *Modo Livre* pelo menu.
@@ -85,9 +86,18 @@ cargo run -- validate ../src-book/demo
 # Empacotar uma pasta já estruturada
 cargo run -- pack ../src-book/demo ../dist/demo.readen
 
+# Empacotar com pacote complementar .readenassets (mídia separada com SHA-256)
+cargo run -- pack ../src-book/demo ../dist/demo.readen --split-assets
+
 # Rodar os testes do validador
 cargo test
 ```
+
+### Otimização de Mídia e Catálogos Separados (`v0.1.5-beta`)
+
+- **Imagens WebP:** execute `./tools/optimize_assets_webp.sh <pasta_img> [qualidade]` para converter `.png`/`.jpg` em `.webp`.
+- **Áudio API 19:** para compatibilidade com Android 4.4.2 (`android-legacy/`), prefira `.m4a` (AAC-LC mono, `ffmpeg -i in.wav -c:a aac -ac 1 -b:a 64k out.m4a`).
+- **Pacotes `.readenassets` e branches de catálogo:** livros podem separar mídia em `.readenassets` (`spec/READEN_ASSETS_SPEC.md`); catálogos estáticos ficam isolados em `library-books`, `library-themes` e opcionalmente `library-assets`, sempre 100% *opt-in*.
 
 ### Compilar o leitor Android
 
