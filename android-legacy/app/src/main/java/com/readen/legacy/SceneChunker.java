@@ -116,7 +116,10 @@ public final class SceneChunker {
             InlineTagParser.ParsedTextBlock parsed = InlineTagParser.parse(block.text);
             int h = 0;
             if (!parsed.cleanText.isEmpty()) {
-                h += measureTextPx(parsed.cleanText, cfg);
+                CharSequence rich = RichTextParser.parse(parsed.cleanText, "sans");
+                if (rich.length() > 0) {
+                    h += measureTextPx(rich, cfg);
+                }
             }
             if (cfg.showAudioBlocks && !parsed.audioCues.isEmpty()) {
                 h += parsed.audioCues.size() * (cfg.audioCueHeightPx + cfg.blockSpacingPx);
@@ -133,7 +136,7 @@ public final class SceneChunker {
         return 1;
     }
 
-    private static int measureTextPx(String text, LayoutConfig cfg) {
+    private static int measureTextPx(CharSequence text, LayoutConfig cfg) {
         if (cfg.textPaint != null && cfg.usableWidthPx > 0) {
             StaticLayout layout = new StaticLayout(
                     text,

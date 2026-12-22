@@ -172,9 +172,18 @@ public class MainActivity extends Activity {
             public void onClick(View v) {
                 if (currentBook != null && currentState != null && !currentState.branchStack.isEmpty()) {
                     String origin = currentState.branchStack.get(0);
+                    int originChunk = currentState.branchChunkStack.isEmpty()
+                            ? 0
+                            : Math.max(0, currentState.branchChunkStack.get(0));
                     currentState.branchStack.clear();
+                    currentState.branchChunkStack.clear();
                     currentState.historyStack = buildTrunkPathTo(origin);
-                    enterScene(origin, currentState, false);
+                    currentState.historyChunks = new ArrayList<Integer>(currentState.historyStack.size());
+                    for (int k = 0; k < currentState.historyStack.size(); k++) {
+                        currentState.historyChunks.add(
+                                k == currentState.historyStack.size() - 1 ? originChunk : -1);
+                    }
+                    enterScene(origin, currentState, false, originChunk);
                 }
             }
         });
@@ -575,20 +584,42 @@ public class MainActivity extends Activity {
                 }
             }
         }
+        while (state.historyChunks.size() < state.historyStack.size()) {
+            state.historyChunks.add(
+                    state.historyChunks.size() == state.historyStack.size() - 1 ? state.currentChunkIndex : -1);
+        }
+        if (state.historyChunks.size() > state.historyStack.size()) {
+            state.historyChunks = new ArrayList<Integer>(
+                    state.historyChunks.subList(0, state.historyStack.size()));
+        }
+
         if (pushHistory) {
+            if (!state.historyChunks.isEmpty()) {
+                state.historyChunks.set(state.historyChunks.size() - 1, state.currentChunkIndex);
+            }
             if (isTrunkNode) {
                 state.historyStack = buildTrunkPathTo(scene.id);
+                state.historyChunks = new ArrayList<Integer>(state.historyStack.size());
+                for (int k = 0; k < state.historyStack.size(); k++) {
+                    state.historyChunks.add(
+                            k == state.historyStack.size() - 1 ? Math.max(0, chunkIndex) : -1);
+                }
             } else if (state.historyStack.isEmpty()
                     || !scene.id.equals(state.historyStack.get(state.historyStack.size() - 1))) {
                 state.historyStack.add(scene.id);
+                state.historyChunks.add(Math.max(0, chunkIndex));
             }
         }
         if (isTrunkNode) {
             state.branchStack.clear();
+            state.branchChunkStack.clear();
         } else {
             int idx = state.branchStack.indexOf(scene.id);
             if (idx >= 0) {
                 state.branchStack = new ArrayList<String>(state.branchStack.subList(0, idx));
+                if (state.branchChunkStack.size() >= idx) {
+                    state.branchChunkStack = new ArrayList<Integer>(state.branchChunkStack.subList(0, idx));
+                }
             }
         }
         List<SceneChunker.SceneChunk> initialChunks = SceneChunker.partition(scene, buildChunkConfig(scene, Typeface.SANS_SERIF));
@@ -683,11 +714,24 @@ public class MainActivity extends Activity {
         }
         if (currentState.historyStack.size() > 1) {
             currentState.historyStack.remove(currentState.historyStack.size() - 1);
+            if (currentState.historyChunks.size() > currentState.historyStack.size()) {
+                currentState.historyChunks.remove(currentState.historyChunks.size() - 1);
+            }
             String prevId = currentState.historyStack.get(currentState.historyStack.size() - 1);
+            int recordedChunk = !currentState.historyChunks.isEmpty()
+                    ? currentState.historyChunks.get(currentState.historyChunks.size() - 1)
+                    : -1;
             ReadenModels.Scene prevScene = currentBook.scenesById.get(prevId);
-            int targetChunk = (!prefs.continuousScroll && prevScene != null)
-                    ? Math.max(0, SceneChunker.partition(prevScene, buildChunkConfig(prevScene, Typeface.SANS_SERIF)).size() - 1)
-                    : 0;
+            int targetChunk;
+            if (prefs.continuousScroll) {
+                targetChunk = 0;
+            } else if (recordedChunk >= 0) {
+                targetChunk = recordedChunk;
+            } else if (prevScene != null) {
+                targetChunk = Math.max(0, SceneChunker.partition(prevScene, buildChunkConfig(prevScene, Typeface.SANS_SERIF)).size() - 1);
+            } else {
+                targetChunk = 0;
+            }
             enterScene(prevId, currentState, false, targetChunk);
         }
     }
@@ -805,7 +849,7 @@ public class MainActivity extends Activity {
                 String status = "custom".equals(prefs.themeMode) && activeCustomTheme != null
                         ? "Tema ativo: Personalizado (" + activeCustomTheme.theme.id + ")"
                         : "Tema ativo: Padrão do livro";
-                txtThemeStatus.setText(status);
+                txtThemeStatus.setText(status + " • v" + BuildConfig.VERSION_NAME);
             }
             renderLibraryShelf();
             return;
@@ -955,7 +999,7 @@ public class MainActivity extends Activity {
                 if (!parsed.cleanText.isEmpty()) {
                     final int myIdx = textIdx++;
                     TextView tv = new TextView(this);
-                    tv.setText(parsed.cleanText);
+                    tv.setText(RichTextParser.parse(parsed.cleanText, effectiveFont));
                     boolean dimmed = prefs.focusMode && myIdx != activeParagraphIdx;
                     tv.setTextColor(dimmed
                             ? Color.argb(90, Color.red(textColor), Color.green(textColor), Color.blue(textColor))
@@ -1140,6 +1184,7 @@ public class MainActivity extends Activity {
                 public void onClick(View v) {
                     if (currentState != null) {
                         currentState.branchStack.add(currentState.currentSceneId);
+                        currentState.branchChunkStack.add(currentState.currentChunkIndex);
                     }
                     enterScene(branch.target, currentState, true);
                 }

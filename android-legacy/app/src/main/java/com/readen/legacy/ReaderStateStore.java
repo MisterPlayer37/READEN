@@ -35,7 +35,9 @@ public class ReaderStateStore {
         public String currentSceneId;
         public int currentChunkIndex;
         public List<String> historyStack;
+        public List<Integer> historyChunks;
         public List<String> branchStack;
+        public List<Integer> branchChunkStack;
         public Set<String> visitedScenes;
         public Set<String> flags;
         public Map<String, String> entityStates;
@@ -51,7 +53,9 @@ public class ReaderStateStore {
                 boolean freeMode) {
             this.currentSceneId = currentSceneId;
             this.historyStack = new ArrayList<String>(historyStack);
+            this.historyChunks = new ArrayList<Integer>();
             this.branchStack = new ArrayList<String>(branchStack);
+            this.branchChunkStack = new ArrayList<Integer>();
             this.visitedScenes = new HashSet<String>(visitedScenes);
             this.flags = new HashSet<String>(flags);
             this.entityStates = new LinkedHashMap<String, String>(entityStates);
@@ -138,6 +142,8 @@ public class ReaderStateStore {
                 entities,
                 freeMode);
         rs.currentChunkIndex = chunkIdx;
+        rs.historyChunks = decodeIntList(prefs.getString(key(bookId, "history_chunks"), null));
+        rs.branchChunkStack = decodeIntList(prefs.getString(key(bookId, "branch_chunk_stack"), null));
         return rs;
     }
 
@@ -146,7 +152,9 @@ public class ReaderStateStore {
                 .putString(key(bookId, "scene"), state.currentSceneId)
                 .putInt(key(bookId, "chunk_index"), Math.max(0, state.currentChunkIndex))
                 .putString(key(bookId, "history"), new JSONArray(state.historyStack).toString())
+                .putString(key(bookId, "history_chunks"), new JSONArray(state.historyChunks).toString())
                 .putString(key(bookId, "branch_stack"), new JSONArray(state.branchStack).toString())
+                .putString(key(bookId, "branch_chunk_stack"), new JSONArray(state.branchChunkStack).toString())
                 .putStringSet(key(bookId, "visited"), new HashSet<String>(state.visitedScenes))
                 .putStringSet(key(bookId, "flags"), new HashSet<String>(state.flags))
                 .putString(key(bookId, "entities"), new JSONObject(state.entityStates).toString())
@@ -159,12 +167,28 @@ public class ReaderStateStore {
                 .remove(key(bookId, "scene"))
                 .remove(key(bookId, "chunk_index"))
                 .remove(key(bookId, "history"))
+                .remove(key(bookId, "history_chunks"))
                 .remove(key(bookId, "branch_stack"))
+                .remove(key(bookId, "branch_chunk_stack"))
                 .remove(key(bookId, "visited"))
                 .remove(key(bookId, "flags"))
                 .remove(key(bookId, "entities"))
                 .remove(key(bookId, "free_mode"))
                 .commit();
+    }
+
+    private static List<Integer> decodeIntList(String raw) {
+        List<Integer> out = new ArrayList<Integer>();
+        if (raw != null && !raw.trim().isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    out.add(arr.getInt(i));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
     }
 
     private static List<String> decodeStringList(String raw) {

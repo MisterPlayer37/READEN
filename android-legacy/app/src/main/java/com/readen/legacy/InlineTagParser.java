@@ -156,6 +156,15 @@ public final class InlineTagParser {
                         && !args.isEmpty() && !args.get(0).isEmpty()) {
                     String cap = args.size() >= 2 && !args.get(1).isEmpty() ? args.get(1) : null;
                     images.add(new ImageCue(args.get(0), cap, "spoilerimg".equals(macroName)));
+                } else if ("textbf".equals(macroName) && !args.isEmpty() && !args.get(0).isEmpty()) {
+                    out.append("**").append(args.get(0)).append("**");
+                } else if ("textit".equals(macroName) && !args.isEmpty() && !args.get(0).isEmpty()) {
+                    out.append("*").append(args.get(0)).append("*");
+                } else if ("underline".equals(macroName) && !args.isEmpty() && !args.get(0).isEmpty()) {
+                    out.append("__").append(args.get(0)).append("__");
+                } else if (("title".equals(macroName) || "name".equals(macroName))
+                        && !args.isEmpty() && !args.get(0).isEmpty()) {
+                    out.append("^").append(args.get(0)).append("^");
                 }
                 i = cursor;
             } else {
