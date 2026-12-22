@@ -109,6 +109,7 @@ import com.readen.reader.data.LibraryEntry
 import com.readen.reader.data.LoadedBook
 import com.readen.reader.data.LoadedCustomTheme
 import com.readen.reader.data.ReadenPackageReader
+import com.readen.reader.data.RichTextParser
 import com.readen.reader.model.AudioCue
 import com.readen.reader.model.AudioMode
 import com.readen.reader.model.Block
@@ -1292,8 +1293,11 @@ private fun NodeReaderBody(
                                 val myIdx = textIdx++
                                 val dimmed = prefs.focusMode && myIdx != activeParagraphIdx
                                 val letterSp = if (prefs.fontFamily == "legible") 0.5.sp else 0.sp
+                                val richText = remember(parsed.cleanText, fontFamily) {
+                                    RichTextParser.parse(parsed.cleanText, baseFontFamily = fontFamily)
+                                }
                                 Text(
-                                    text = parsed.cleanText,
+                                    text = richText,
                                     fontSize = prefs.fontSizeSp.sp,
                                     fontFamily = fontFamily,
                                     letterSpacing = letterSp,

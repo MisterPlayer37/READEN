@@ -66,4 +66,37 @@ class ReaderNavigationTest {
         assertEquals("trunk_before_a", backId)
         assertEquals(listOf("trunk_before_a"), afterBack.historyStack)
     }
+
+    @Test
+    fun branchBackAndReturnToTrunkRestoreExactOriginatingChunkIndex() {
+        val scenes = mapOf(
+            "trunk_a" to Scene(id = "trunk_a", title = "Trunk A", blocks = emptyList(), next = "trunk_b"),
+            "branch_1" to Scene(id = "branch_1", title = "Branch 1", blocks = emptyList()),
+        )
+        val toc = listOf(
+            TocEntry("trunk_a", "Trunk A", 0, "trunk"),
+            TocEntry("branch_1", "Branch 1", 1, "branch"),
+        )
+        // Branched from trunk_a at chunkIndex = 3 (lastChunk where choices lived)
+        val atBranch1 = ReaderState(
+            currentSceneId = "branch_1",
+            currentChunkIndex = 0,
+            historyStack = listOf("trunk_a", "branch_1"),
+            historyChunks = listOf(3, 0),
+            branchStack = listOf("trunk_a"),
+            branchChunkStack = listOf(3),
+            visitedScenes = setOf("trunk_a", "branch_1"),
+            flags = emptySet(),
+            entityStates = emptyMap(),
+            freeMode = false,
+        )
+
+        val (backId, afterBack) = ReaderNavigation.stepBack(atBranch1)!!
+        assertEquals("trunk_a", backId)
+        assertEquals(3, afterBack.currentChunkIndex)
+
+        val (trunkId, afterTrunk) = ReaderNavigation.returnToTrunk(atBranch1, "trunk_a", scenes, toc)!!
+        assertEquals("trunk_a", trunkId)
+        assertEquals(3, afterTrunk.currentChunkIndex)
+    }
 }

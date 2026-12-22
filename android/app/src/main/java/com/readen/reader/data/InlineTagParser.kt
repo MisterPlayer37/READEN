@@ -104,6 +104,10 @@ object InlineTagParser {
                             )
                         )
                     }
+                    "textbf" -> if (args.isNotEmpty() && args[0].isNotEmpty()) out.append("**${args[0]}**")
+                    "textit" -> if (args.isNotEmpty() && args[0].isNotEmpty()) out.append("*${args[0]}*")
+                    "underline" -> if (args.isNotEmpty() && args[0].isNotEmpty()) out.append("__${args[0]}__")
+                    "title", "name" -> if (args.isNotEmpty() && args[0].isNotEmpty()) out.append("^${args[0]}^")
                     // Unknown macro: safe no-op (stripped from prose)
                 }
                 i = cursor

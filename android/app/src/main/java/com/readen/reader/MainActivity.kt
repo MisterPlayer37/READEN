@@ -118,39 +118,57 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val isTrunkNode = ReaderNavigation.isTrunkNode(scene.id, loaded.scenesById, loaded.toc)
-                    val nextHistory = if (pushHistory) {
+                    val clampedChunk = chunkIndex.coerceAtLeast(0)
+
+                    val prevChunksAligned = if (current.historyChunks.size == current.historyStack.size) {
+                        current.historyChunks
+                    } else {
+                        List(current.historyStack.size) { idx ->
+                            if (idx == current.historyStack.lastIndex) current.currentChunkIndex else -1
+                        }
+                    }
+
+                    val (nextHistory, nextHistoryChunks) = if (pushHistory) {
+                        val updatedTopChunks = prevChunksAligned.toMutableList().apply {
+                            if (isNotEmpty()) this[lastIndex] = current.currentChunkIndex
+                        }
                         if (isTrunkNode) {
-                            ReaderNavigation.alignHistoryForTarget(
+                            val trunk = ReaderNavigation.alignHistoryForTarget(
                                 targetId = scene.id,
                                 currentHistory = current.historyStack,
                                 entrySceneId = loaded.manifest.entryScene,
                                 scenesById = loaded.scenesById,
                                 toc = loaded.toc,
                             )
+                            val trunkChunks = List(trunk.size) { idx ->
+                                if (idx == trunk.lastIndex) clampedChunk else -1
+                            }
+                            trunk to trunkChunks
                         } else if (current.historyStack.lastOrNull() == scene.id) {
-                            current.historyStack
+                            current.historyStack to updatedTopChunks
                         } else {
-                            current.historyStack + scene.id
+                            (current.historyStack + scene.id) to (updatedTopChunks + clampedChunk)
                         }
                     } else {
-                        current.historyStack
+                        current.historyStack to prevChunksAligned
                     }
 
-                    val syncedBranchStack = when {
-                        isTrunkNode -> emptyList()
-                        current.branchStack.contains(scene.id) ->
-                            current.branchStack.take(current.branchStack.indexOf(scene.id))
-                        else -> current.branchStack
+                    val (syncedBranchStack, syncedBranchChunks) = when {
+                        isTrunkNode -> emptyList<String>() to emptyList<Int>()
+                        current.branchStack.contains(scene.id) -> {
+                            val keep = current.branchStack.indexOf(scene.id)
+                            current.branchStack.take(keep) to current.branchChunkStack.take(keep)
+                        }
+                        else -> current.branchStack to current.branchChunkStack
                     }
-
-                    val maxChunk = (SceneChunker.partition(scene).size - 1).coerceAtLeast(0)
-                    val clampedChunk = chunkIndex.coerceIn(0, maxChunk)
 
                     val updated = current.copy(
                         currentSceneId = scene.id,
                         currentChunkIndex = clampedChunk,
                         historyStack = nextHistory,
+                        historyChunks = nextHistoryChunks,
                         branchStack = syncedBranchStack,
+                        branchChunkStack = syncedBranchChunks,
                         visitedScenes = current.visitedScenes + scene.id,
                         flags = current.flags + scene.setFlags,
                         entityStates = nextEntityStates,
@@ -386,8 +404,14 @@ class MainActivity : ComponentActivity() {
                         val s = state ?: return@ReaderScreen
                         val (prevId, nextState) = ReaderNavigation.stepBack(s) ?: return@ReaderScreen
                         val prevScene = b.scenesById[prevId]
-                        val targetChunk = if (!prefs.continuousScroll && prevScene != null) {
-                            (SceneChunker.partition(prevScene).size - 1).coerceAtLeast(0)
+                        val targetChunk = if (!prefs.continuousScroll) {
+                            if (nextState.currentChunkIndex >= 0) {
+                                nextState.currentChunkIndex
+                            } else if (prevScene != null) {
+                                (SceneChunker.partition(prevScene).size - 1).coerceAtLeast(0)
+                            } else {
+                                0
+                            }
                         } else {
                             0
                         }
@@ -401,8 +425,11 @@ class MainActivity : ComponentActivity() {
                     onSelectBranch = { branch ->
                         val b = book ?: return@ReaderScreen
                         val s = state ?: return@ReaderScreen
-                        val pushed = s.copy(branchStack = s.branchStack + s.currentSceneId)
-                        state = enterScene(b, branch.target, pushed, pushHistory = true)
+                        val pushed = s.copy(
+                            branchStack = s.branchStack + s.currentSceneId,
+                            branchChunkStack = s.branchChunkStack + s.currentChunkIndex,
+                        )
+                        state = enterScene(b, branch.target, pushed, pushHistory = true, chunkIndex = 0)
                     },
                     onReturnToTrunk = {
                         val b = book ?: return@ReaderScreen
@@ -413,7 +440,13 @@ class MainActivity : ComponentActivity() {
                             scenesById = b.scenesById,
                             toc = b.toc,
                         ) ?: return@ReaderScreen
-                        state = enterScene(b, originId, nextState, pushHistory = false)
+                        state = enterScene(
+                            b,
+                            originId,
+                            nextState,
+                            pushHistory = false,
+                            chunkIndex = nextState.currentChunkIndex.coerceAtLeast(0),
+                        )
                     },
                     onJumpToScene = { targetId ->
                         val b = book ?: return@ReaderScreen

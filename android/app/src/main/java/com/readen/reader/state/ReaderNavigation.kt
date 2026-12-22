@@ -59,6 +59,7 @@ object ReaderNavigation {
     ): Pair<String, ReaderState>? {
         if (state.branchStack.isEmpty()) return null
         val origin = state.branchStack.first()
+        val originChunk = state.branchChunkStack.firstOrNull() ?: -1
         val alignedHistory = alignHistoryForTarget(
             targetId = origin,
             currentHistory = state.historyStack,
@@ -66,10 +67,16 @@ object ReaderNavigation {
             scenesById = scenesById,
             toc = toc,
         )
+        val alignedChunks = List(alignedHistory.size) { idx ->
+            if (idx == alignedHistory.lastIndex && originChunk >= 0) originChunk else -1
+        }
         return origin to state.copy(
             currentSceneId = origin,
+            currentChunkIndex = originChunk.coerceAtLeast(0),
             historyStack = alignedHistory,
+            historyChunks = alignedChunks,
             branchStack = emptyList(),
+            branchChunkStack = emptyList(),
         )
     }
 
@@ -77,9 +84,17 @@ object ReaderNavigation {
         if (state.historyStack.size <= 1) return null
         val popped = state.historyStack.dropLast(1)
         val prevId = popped.last()
+        val poppedChunks = if (state.historyChunks.size == state.historyStack.size) {
+            state.historyChunks.dropLast(1)
+        } else {
+            emptyList()
+        }
+        val prevChunk = poppedChunks.lastOrNull() ?: -1
         return prevId to state.copy(
             currentSceneId = prevId,
+            currentChunkIndex = prevChunk,
             historyStack = popped,
+            historyChunks = poppedChunks,
         )
     }
 }

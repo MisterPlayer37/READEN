@@ -1,6 +1,7 @@
 package com.readen.reader.state
 
 import com.readen.reader.data.InlineTagParser
+import com.readen.reader.data.RichTextParser
 import com.readen.reader.model.Block
 import com.readen.reader.model.Scene
 
@@ -114,7 +115,10 @@ object SceneChunker {
             val parsed = InlineTagParser.parse(block.text)
             var h = 0
             if (parsed.cleanText.isNotEmpty()) {
-                h += measureTextPx(parsed.cleanText)
+                val displayPlain = RichTextParser.parse(parsed.cleanText).text
+                if (displayPlain.isNotEmpty()) {
+                    h += measureTextPx(displayPlain)
+                }
             }
             if (config.showAudioBlocks && parsed.audioCues.isNotEmpty()) {
                 h += parsed.audioCues.size * (config.audioCueHeightPx + config.blockSpacingPx)
